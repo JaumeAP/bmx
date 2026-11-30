@@ -60,6 +60,9 @@ public:
     void SetSequenceOffset(uint8_t offset);         // default not set (0)
     void SetUseAES3AudioDescriptor(bool enable);    // default Wave audio descriptor
     void SetChannelAssignment(mxfUL label);         // default not set
+    // Non-PCM data (e.g. SMPTE ST 337 Dolby E) in an AES3 audio descriptor: the fixed channel status is
+    // professional, non-audio, 48 kHz, with the given maximum word length (16, 20 or 24 bits). Default not set.
+    void SetAES3NonAudio(uint32_t word_length);
 
     virtual mxfpp::FileDescriptor* CreateFileDescriptor(mxfpp::HeaderMetadata *header_metadata);
     virtual void UpdateFileDescriptor();
@@ -76,6 +79,7 @@ private:
     uint8_t mSequenceOffset;
     bool mUseAES3AudioDescriptor;
     mxfUL mChannelAssignment;
+    uint32_t mAES3NonAudioWordLength;
 };
 
 

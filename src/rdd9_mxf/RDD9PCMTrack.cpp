@@ -109,6 +109,11 @@ void RDD9PCMTrack::SetLocked(bool locked)
     mWaveDescriptorHelper->SetLocked(locked);
 }
 
+void RDD9PCMTrack::SetAES3NonAudio(uint32_t word_length)
+{
+    mWaveDescriptorHelper->SetAES3NonAudio(word_length);
+}
+
 void RDD9PCMTrack::SetAudioRefLevel(int8_t level)
 {
     if (level != 0 && !(mRDD9File->GetFlavour() & RDD9_ARD_ZDF_HDF_PROFILE_FLAVOUR))
