@@ -149,6 +149,13 @@ void OP1APCMTrack::SetLocked(bool locked)
     mWaveDescriptorHelper->SetLocked(locked);
 }
 
+void OP1APCMTrack::SetAES3NonAudio(uint32_t word_length)
+{
+    // Non-PCM data is only described by the AES3 audio descriptor's channel status.
+    SetAES3Mapping(true);
+    mWaveDescriptorHelper->SetAES3NonAudio(word_length);
+}
+
 void OP1APCMTrack::SetAudioRefLevel(int8_t level)
 {
     mWaveDescriptorHelper->SetAudioRefLevel(level);
