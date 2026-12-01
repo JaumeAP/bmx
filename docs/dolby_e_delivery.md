@@ -92,20 +92,19 @@ twice it, each Dolby E frame spanning one or two whole pictures.
 | 25 (25p, 50i) | 25 | 1920 | 1920 | 1:1 | RDD 33 Table 2, Table 4 |
 | 29.97 (29.97p, 59.94i) | 29.97 | 1601.6 | 1601.6 | 1:1 | RDD 33 Table 2, Table 4 |
 | 30 | 30 | 1600 | 1600 | 1:1 | RDD 33 Table 2 |
-| 47.952p | 23.976 | 1001 | 2002 | 2:1 | ST 2051 (generic, not Dolby E specific) |
-| 48p | 24 | 1000 | 2000 | 2:1 | ST 2051 (generic, not Dolby E specific) |
 | 50p | 25 | 960 | 1920 | 2:1 | RDD 33 Table 4; RDD 19 3, 9 |
 | 59.94p | 29.97 | 800.8 | 1601.6 | 2:1 | RDD 33 Table 4; RDD 19 3, 9 |
 | 60p | 30 | 800 | 1600 | 2:1 | RDD 33 Table 4; RDD 19 3, 9 |
 
 At 29.97 and 59.94 the samples per frame are not whole: the 48 kHz audio follows the five-frame sequence 1602,
 1601, 1602, 1601, 1602 per 29.97 frame (RDD 33 4.9; ST 382 6.2; RDD 9 5.1). RDD 33 Table 4 and RDD 19 give the 2:1
-relation for 50p, 59.94p and 60p; for 48p and 47.952p no Dolby E document covers it and only ST 2051's generic
-two-frame rule applies. `raw2bmx -f` takes the video rate; the data keeps its own rate inside the file. The
-delivery script checks the pairing when given the data rate (`-e`).
+relation for 50p, 59.94p and 60p. No Dolby or SMPTE document allows Dolby E at 48p or 47.952p (ST 2051's two-frame
+marker is generic and does not name Dolby E), so those pairings are not listed and the delivery script refuses them.
+`raw2bmx -f` takes the video rate; the data keeps its own rate inside the file. The delivery script checks the
+pairing when given the data rate (`-e`).
 
 Every row was wrapped with a real 5.1+2 Dolby E carrier at the data rate (4 s; `hd` for 25 and 29.97, `uhd` for all
-twelve): `mxf2raw -i` reports no warning, the edit rate is the video's, the data tracks are AES3 elements, the track
+ten): `mxf2raw -i` reports no warning, the edit rate is the video's, the data tracks are AES3 elements, the track
 `mxf2raw --ess-out` extracts equals the carrier's channel sample for sample, and the Dolby E decoded from the MXF file
 equals the decode of the source WAVE, except at the end, where the file is cut to the video's duration. Whether a
 2:1 pairing is accepted is for the delivery specification to say.
@@ -125,8 +124,7 @@ equals the decode of the source WAVE, except at the end, where the file is cut t
 * A track keeps the non-audio mark of its input, with the word length its channel status states, in OP-1A and
   RDD 9 output. Other clip types cannot carry it: the track is written as PCM and a warning says so.
 * `--aes3-non-audio <16|20|24>` marks every output sound track instead (OP-1A and RDD 9 only; refused otherwise).
-* Video at twice the sound edit rate (50p with 25 fps sound, 59.94p with 29.97, 60p with 30, 48p with 24, 47.952p
-  with 23.976): the group runs at the video rate and each sound frame is split into two edit units following the
+* Video at twice the sound edit rate (50p with 25 fps sound, 59.94p with 29.97, 60p with 30): the group runs at the video rate and each sound frame is split into two edit units following the
   48 kHz sample sequence of the video rate (960 at 50p; 801, 801, 800, 801, 801 at 59.94p, which pairs back into
   1602, 1601, ...). This applies when every member at the lower rate holds only frame-wrapped 48 kHz PCM sound and
   every other member runs at one rate that is an integer multiple of it; otherwise the group keeps the lowest
