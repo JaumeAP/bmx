@@ -71,9 +71,13 @@ video frames. Every other pairing puts Dolby E frame boundaries inside pictures.
 
 At 29.97 and 59.94 the samples per frame are not whole: the 48 kHz audio follows the five-frame sequence 1602,
 1601, 1602, 1601, 1602 per 29.97 frame. `raw2bmx -f` takes the video rate; the data keeps its own rate inside the
-file. The delivery script checks the pairing when given the data rate (`-e`). Only 25 in 25 and 50p and 29.97 in
-29.97 were tried; the other rows follow from the arithmetic. Whether a 2:1 pairing is accepted is for the delivery
-specification to say.
+file. The delivery script checks the pairing when given the data rate (`-e`).
+
+Every row was wrapped with a real 5.1+2 Dolby E carrier at the data rate (4 s; `hd` for 25 and 29.97, `uhd` for all
+twelve): `mxf2raw -i` reports no warning, the edit rate is the video's, the data tracks are AES3 elements, the track
+`mxf2raw --ess-out` extracts equals the carrier's channel sample for sample, and the Dolby E decoded from the MXF file
+equals the decode of the source WAVE, except at the end, where the file is cut to the video's duration. Whether a
+2:1 pairing is accepted is for the delivery specification to say.
 
 ## UHD: OP1a with AVC High 4:2:2 Intra (XAVC Intra class)
 

@@ -109,16 +109,14 @@ fi
 
 # The video rate, passed to raw2bmx as num/den; the data rate must equal it or be half of it.
 videoRational=$(rational "$rate") || fail "invalid frame rate: $rate"
-set -- $videoRational
-videoNumerator=$1
-videoDenominator=$2
+videoNumerator=${videoRational% *}
+videoDenominator=${videoRational#* }
 rate="$videoNumerator/$videoDenominator"
 if [ -n "$dataRate" ]; then
     [ -n "$tracks" ] || fail "-e applies only with -m"
     dataRational=$(rational "$dataRate") || fail "invalid data frame rate: $dataRate"
-    set -- $dataRational
-    left=$((videoNumerator * $2))
-    right=$(($1 * videoDenominator))
+    left=$((videoNumerator * ${dataRational#* }))
+    right=$((${dataRational% *} * videoDenominator))
     [ "$left" -eq "$right" ] || [ "$left" -eq $((2 * right)) ] ||
         fail "data at $dataRate does not fit video at $rate: the video must run at the same rate or twice it"
 fi
