@@ -2024,6 +2024,27 @@ void MXFFileReader::ProcessSoundDescriptor(FileDescriptor *file_descriptor, MXFS
     if (sound_descriptor->haveDialNorm())
         BMX_OPT_PROP_SET(sound_track_info->dial_norm, sound_descriptor->getDialNorm());
 
+    // Non-PCM data (SMPTE ST 382, ST 337): the first fixed channel status says professional use (byte 0 bit 0) and
+    // non-audio (byte 0 bit 1). Byte 2 gives the word length: 0x20 16 bits, 0x28 20 bits, 0x29 24 bits; other codes
+    // fall back to the maximum word length (byte 2 bit 0: 24, else 20).
+    AES3AudioDescriptor *aes3_descriptor = dynamic_cast<AES3AudioDescriptor*>(file_descriptor);
+    if (aes3_descriptor && aes3_descriptor->haveFixedChannelStatusData()) {
+        vector<mxfAES3FixedData> fixed_data = aes3_descriptor->getFixedChannelStatusData();
+        if (!fixed_data.empty() && (fixed_data[0].bytes[0] & 0x03) == 0x03) {
+            uint8_t word_length_byte = fixed_data[0].bytes[2];
+            uint32_t word_length;
+            if (word_length_byte == 0x20)
+                word_length = 16;
+            else if (word_length_byte == 0x28)
+                word_length = 20;
+            else if (word_length_byte == 0x29)
+                word_length = 24;
+            else
+                word_length = (word_length_byte & 0x01) ? 24 : 20;
+            BMX_OPT_PROP_SET(sound_track_info->aes3_non_audio, word_length);
+        }
+    }
+
     WaveAudioDescriptor *wave_descriptor = dynamic_cast<WaveAudioDescriptor*>(file_descriptor);
     if (wave_descriptor) {
         sound_track_info->block_align = wave_descriptor->getBlockAlign();

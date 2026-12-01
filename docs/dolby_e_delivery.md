@@ -85,18 +85,27 @@ equals the decode of the source WAVE, except at the end, where the file is cut t
 * A Dolby E carrier keeps its own frame rate inside a file of twice that rate (see the table above).
 * `raw2bmx` warns `AVC support is work-in-progress`.
 
-## What does not keep the mark: bmxtranswrap
+## Re-wrapping MXF files: bmxtranswrap
 
-Re-wrapping an audio-only MXF file that already carries AES3 non-audio tracks together with a video MXF file
-(`bmxtranswrap -t op1a --group video.mxf audio.mxf`) does not give the same result:
+`bmxtranswrap` joins an audio-only MXF file that already carries AES3 non-audio tracks with a video MXF file
+(`bmxtranswrap -t op1a --group video.mxf audio.mxf`, or `-t rdd9`):
 
-* In OP1a the AES3 tracks come out as BWF tracks, so the non-audio mark is lost.
+* A track keeps the non-audio mark of its input, with the word length its channel status states, in OP-1A and
+  RDD 9 output. Other clip types cannot carry it: the track is written as PCM and a warning says so.
+* `--aes3-non-audio <16|20|24>` marks every output sound track instead (OP-1A and RDD 9 only; refused otherwise).
+* The reader (`MXFSoundTrackInfo::aes3_non_audio`) takes the mark from the first fixed channel status of an AES3
+  audio descriptor: byte 0 with professional use and non-audio set; byte 2 `0x20`, `0x28` or `0x29` for 16, 20 or
+  24 bits.
 * With a 50p video and 25 fps audio the clip takes the audio's edit rate and the video track is dropped
-  (`edit rate 50/1 does not equals clip edit rate 25/1`, `Ignoring track 0`).
+  (`edit rate 50/1 does not equals clip edit rate 25/1`, `Ignoring track 0`): for a file whose video runs at twice
+  the data rate, wrap from WAVE with `raw2bmx` (or the delivery script).
 * Inputs whose start timecodes differ need `--group`, otherwise it stops with
   `Timecode discontinuity between sequence track segments`.
 
-Mark Dolby E with `raw2bmx --aes3-non-audio` from WAVE inputs instead.
+Checked: a 16-track OP-1A audio file and an 8-track one, each with one Dolby E pair, joined with 25 fps video into
+OP-1A and RDD 9 files. The Dolby E tracks keep `0x87` and the word length, the PCM tracks stay `0x85` (RDD 9) or BWF
+(OP-1A), every extracted track equals its input sample for sample, `mxf2raw -i` reports no warning, and a Dolby E
+decoder gives the same output as from the input file.
 
 ## Checks
 

@@ -134,6 +134,9 @@ public:
     BMX_OPT_PROP_DECL(bool, locked);
     BMX_OPT_PROP_DECL(int8_t, audio_ref_level);
     BMX_OPT_PROP_DECL(int8_t, dial_norm);
+    // Set when an AES3 audio descriptor's fixed channel status marks the track as non-PCM data (SMPTE ST 382,
+    // ST 337), e.g. Dolby E: the maximum word length it states, 16, 20 or 24.
+    BMX_OPT_PROP_DECL(uint32_t, aes3_non_audio);
     UL channel_assignment;
     std::vector<mxfpp::MCALabelSubDescriptor*> mca_labels;
 };
