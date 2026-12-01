@@ -17,8 +17,11 @@ dolby_e_delivery.sh hd|uhd -o OUTPUT.mxf -v VIDEO -a AUDIO.wav -f RATE [-m TRACK
 dolby_e_delivery.sh uhd -n -o out.mxf -v video.h264 -a audio.wav -f 50 -m 3-4 -b 20
 ```
 
-Options: `-f` the frame rate (required), `-m` the tracks to mark (1-based numbers and ranges, e.g. `3,4` or `3-8`),
-`-b` the word length written in their channel status (16, 20 or 24; required with `-m`), `-t` the start timecode
+Options: `-f` the video frame rate (required; `num`, `num/den`, `23976`, `2997`, `5994` or a decimal such as
+`29.97`, `47.952`, `59.94`), `-m` the tracks to mark (1-based numbers and ranges, e.g. `3,4` or `3-8`), `-b` the
+word length written in their channel status (16, 20 or 24; required with `-m`), `-e` the data's frame rate, which
+must equal the video rate or be half of it (25 in 25 or 50p, 29.97 in 29.97 or 59.94p, 30 in 30 or 60p, 24 in 24
+or 48p, 23.976 in 23.976 or 47.952p; see the table in the docs), `-t` the start timecode
 (default `00:00:00:00`), `-c` the channel count when the WAVE header cannot be read, `-r` the `raw2bmx` binary,
 `-n` dry run. The output must not exist.
 
@@ -29,4 +32,4 @@ length. In OP1a marked tracks are AES3 elements and the others BWF elements.
 
 The script checks the track count against RDD 9 and the track numbers against the channel count; it does not check
 the video or that marked tracks really hold ST 337 data. A Dolby E carrier keeps its own frame rate inside a file of
-another rate. Background and findings: [docs/dolby_e_delivery.md](../../docs/dolby_e_delivery.md).
+twice that rate. Background and findings: [docs/dolby_e_delivery.md](../../docs/dolby_e_delivery.md).
