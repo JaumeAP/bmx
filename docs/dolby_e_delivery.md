@@ -6,6 +6,9 @@ professional, non-audio, 48 kHz and the given maximum word length (16, 20 or 24)
 and `rdd9` clip types. The option applies to the input that follows it, so in a file that mixes PCM and Dolby E
 only the Dolby E tracks carry the mark.
 
+The script [meta/dolby_e_delivery](../meta/dolby_e_delivery/README.md) builds both deliveries below (`hd` and `uhd`)
+from a video stream and a multichannel WAVE.
+
 This page records what was found when building broadcast deliveries with it. The Dolby E carriers were 2-channel
 24-bit WAVE files whose upper 20 bits hold the ST 337 bursts.
 
