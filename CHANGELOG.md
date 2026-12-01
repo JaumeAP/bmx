@@ -11,6 +11,7 @@
 * Added raw2bmx `--aes3-non-audio <16|20|24>` to mark sound tracks as non-PCM data (e.g. SMPTE ST 337 Dolby E) in the AES3 channel status of OP-1A and RDD 9 files (https://github.com/JaumeAP/bmx/pull/1)
 * bmxtranswrap keeps an input track's AES3 non-audio mark in OP-1A and RDD 9 output, and takes `--aes3-non-audio <16|20|24>` to mark every sound track; the MXF reader exposes the mark as `MXFSoundTrackInfo::aes3_non_audio`
 * The AES3 non-audio channel status follows SMPTE ST 337 6.2 and EBU Tech 3250: byte 0 `0x83` (emphasis bits `000`), byte 2 `0x08`/`0x28`/`0x2C` for 16/20/24 bits, Channel Status Mode `3` (FIXED, SMPTE ST 382 Table 4), one entry per channel
+* The group reader (bmxtranswrap `--group`) runs at the picture rate when the lower-rate members hold only frame-wrapped PCM sound at an integer fraction of it (e.g. 25 Hz sound with 50p video), splitting each sound frame; before, the clip took the sound rate and dropped the video
 
 ### Bug fixes
 
