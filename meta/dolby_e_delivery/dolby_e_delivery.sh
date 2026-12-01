@@ -112,6 +112,12 @@ videoRational=$(rational "$rate") || fail "invalid frame rate: $rate"
 videoNumerator=${videoRational% *}
 videoDenominator=${videoRational#* }
 rate="$videoNumerator/$videoDenominator"
+# RDD 9 Annex C: HD422 1920x1080 at 23.98p, 25p, 29.97p, 50i or 59.94i.
+if [ "$profile" = hd ]; then
+    case $rate in 24000/1001 | 25/1 | 30000/1001) ;;
+        *) fail "RDD 9 HD422 1080 runs at 24000/1001, 25 or 30000/1001 (23.98p, 25p/50i, 29.97p/59.94i), not $rate" ;;
+    esac
+fi
 if [ -n "$dataRate" ]; then
     [ -n "$tracks" ] || fail "-e applies only with -m"
     dataRational=$(rational "$dataRate") || fail "invalid data frame rate: $dataRate"
