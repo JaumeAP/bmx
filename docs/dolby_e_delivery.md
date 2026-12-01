@@ -1,17 +1,43 @@
 # Dolby E in MXF deliveries
 
-This fork adds `--aes3-non-audio <bits>` to `raw2bmx`: it marks the audio of the next input as non-PCM data
+This fork adds `--aes3-non-audio <bits>` to `raw2bmx` and `bmxtranswrap`: it marks sound tracks as non-PCM data
 (SMPTE ST 337, such as a Dolby E carrier) in an AES3 audio descriptor, with a fixed channel status that says
-professional, non-audio, 48 kHz and the given maximum word length (16, 20 or 24). It is available for the `op1a`
-and `rdd9` clip types. The option applies to the input that follows it, so in a file that mixes PCM and Dolby E
+professional, non-audio, 48 kHz and the given word length (16, 20 or 24). It is available for the `op1a` and `rdd9`
+clip types. In `raw2bmx` the option applies to the input that follows it, so in a file that mixes PCM and Dolby E
 only the Dolby E tracks carry the mark.
 
 The script [meta/dolby_e_delivery](../meta/dolby_e_delivery/README.md) builds both files below (`hd` and `uhd`)
 from a video stream and a multichannel WAVE. Neither the script nor this page assigns tracks: what each track
 carries, and which ones are data, is the caller's choice. Track numbers in the examples are placeholders.
 
-This page records what was found when building such files. The data tracks tested held Dolby E carriers: 24-bit
-samples whose upper 20 bits hold the ST 337 bursts.
+This page records what was found when building such files, and the standard behind each rule (see
+[Standards](#standards)). The data tracks tested held Dolby E carriers: 24-bit samples whose upper 20 bits hold the
+ST 337 bursts.
+
+## The non-audio mark
+
+What `--aes3-non-audio` writes in the AES3 audio descriptor of each marked track:
+
+| Item | Value | Standard |
+|---|---|---|
+| Essence element type (key byte 15) | `03h` AES3 frame-wrapped (`04h` clip-wrapped) | ST 382 Table 1 |
+| Channel Status Mode (`3D10`) | `3` FIXED, one entry per channel | ST 382 9.3.5 Table 4 |
+| Fixed Channel Status Data (`3D11`) | 24 bytes per channel, below | ST 382 Annex A |
+| Byte 0 | `0x83`: bit 0 professional, bit 1 non-audio, bits 2-4 `000`, bit 5 `0` locked, bits 6-7 `01` 48 kHz | ST 337 6.2; EBU Tech 3250 byte 0 |
+| Byte 2 | `0x08` 16 bits, `0x28` 20 bits, `0x2C` 24 bits | ST 337 6.2; EBU Tech 3250 byte 2 |
+| Bytes 1, 3-22 | `0` | ST 337 6.2 (undefined bits recommended `0`) |
+| Byte 23 | CRCC, x^8 + x^4 + x^3 + x^2 + 1 preset to ones, bit 0 first | ST 337 6.2; EBU Tech 3250 Appendix 1 |
+
+Bits are numbered from the least significant bit of each byte, as ST 382 maps them ("lsb to lsb"). In byte 2, bits
+0-2 give the maximum word length (`000` 20 bits, `001` = bit 2 set: 24 bits) and bits 3-5 the length within it
+(`100` = bit 3: 16 of 20; `101` = bits 3 and 5: 20 of 20 or 24 of 24). The CRCC matches both worked examples of EBU
+Tech 3250 Appendix 1.
+
+The reader (`MXFSoundTrackInfo::aes3_non_audio`) takes the mark from the first fixed channel status of an AES3
+audio descriptor when byte 0 has professional use and non-audio set, and decodes byte 2 as above.
+
+Not written: the Sound Essence Compression item (`3D06`), which ST 382 7.2.1 asks to carry a label for non-PCM
+sound essence; no Dolby E label is set.
 
 ## HD: XDCAM HD422 in RDD 9 (OP1a)
 
@@ -22,10 +48,13 @@ raw2bmx -t rdd9 -f RATE -o out.mxf \
     --aes3-non-audio 20 --wave data.wav
 ```
 
-* RDD 9 accepts 2, 4 or 8 audio tracks only. With 16 tracks `bmxtranswrap -t rdd9` warns
+* RDD 9 takes 2, 4 or 8 audio tracks (RDD 9 5.4.1.1). With 16 tracks `bmxtranswrap -t rdd9` warns
   `There are 16 audio tracks; RDD9 requires 2, 4, or 8 audio tracks`.
-* RDD 9 writes every audio track as an AES3 element; only the tracks after `--aes3-non-audio` are marked
-  non-audio.
+* RDD 9 writes every audio track as an AES3 frame-wrapped element (RDD 9 Table 3, Annex B.1); only the tracks after
+  `--aes3-non-audio` are marked non-audio. Unmarked tracks keep bmx's RDD 9 channel status (`0x85`, Channel Status
+  Mode `1` MINIMUM, as RDD 9 Annex C shows).
+* RDD 9 HD422 at 1920x1080 runs at 23.98p, 25p, 29.97p, 50i or 59.94i (RDD 9 Annex C): `-f` is 24000/1001, 25 or
+  30000/1001.
 * The audio is trimmed to the video duration. The last Dolby E frame is dropped when the carrier is one frame
   longer than the video; a decoder then holds back the end of the preceding frame (the last 71 samples in a
   test at 25 fps).
@@ -52,26 +81,28 @@ others BWF (`0x01`). The same was checked with 16 tracks; `mxf2raw -i` reports n
 
 ## Frame rates of the data and the video
 
-A Dolby E carrier has a frame rate of its own: 23.976, 24, 25, 29.97 or 30. Its frames stay aligned with the
-pictures when the video runs at the same rate or at twice it, so that each Dolby E frame spans one or two whole
-video frames. Every other pairing puts Dolby E frame boundaries inside pictures.
+A Dolby E carrier has a frame rate of its own: 23.976, 24, 25, 29.97 or 30 (RDD 33 Table 2). A Dolby E burst is
+coincident with the video frame its audio belongs to (RDD 33 4.11), so the video runs at the Dolby E rate or at
+twice it, each Dolby E frame spanning one or two whole pictures.
 
-| Video | Data (Dolby E) | Samples per video frame | Samples per data frame | Ratio |
-|---|---|---|---|---|
-| 23.976 | 23.976 | 2002 | 2002 | 1:1 |
-| 24 | 24 | 2000 | 2000 | 1:1 |
-| 25 (25p, 50i) | 25 | 1920 | 1920 | 1:1 |
-| 29.97 (29.97p, 59.94i) | 29.97 | 1601.6 | 1601.6 | 1:1 |
-| 30 | 30 | 1600 | 1600 | 1:1 |
-| 47.952p | 23.976 | 1001 | 2002 | 2:1 |
-| 48p | 24 | 1000 | 2000 | 2:1 |
-| 50p | 25 | 960 | 1920 | 2:1 |
-| 59.94p | 29.97 | 800.8 | 1601.6 | 2:1 |
-| 60p | 30 | 800 | 1600 | 2:1 |
+| Video | Data (Dolby E) | Samples per video frame | Samples per data frame | Ratio | Standard |
+|---|---|---|---|---|---|
+| 23.976 | 23.976 | 2002 | 2002 | 1:1 | RDD 33 Table 2 |
+| 24 | 24 | 2000 | 2000 | 1:1 | RDD 33 Table 2 |
+| 25 (25p, 50i) | 25 | 1920 | 1920 | 1:1 | RDD 33 Table 2, Table 4 |
+| 29.97 (29.97p, 59.94i) | 29.97 | 1601.6 | 1601.6 | 1:1 | RDD 33 Table 2, Table 4 |
+| 30 | 30 | 1600 | 1600 | 1:1 | RDD 33 Table 2 |
+| 47.952p | 23.976 | 1001 | 2002 | 2:1 | ST 2051 (generic, not Dolby E specific) |
+| 48p | 24 | 1000 | 2000 | 2:1 | ST 2051 (generic, not Dolby E specific) |
+| 50p | 25 | 960 | 1920 | 2:1 | RDD 33 Table 4; RDD 19 3, 9 |
+| 59.94p | 29.97 | 800.8 | 1601.6 | 2:1 | RDD 33 Table 4; RDD 19 3, 9 |
+| 60p | 30 | 800 | 1600 | 2:1 | RDD 33 Table 4; RDD 19 3, 9 |
 
 At 29.97 and 59.94 the samples per frame are not whole: the 48 kHz audio follows the five-frame sequence 1602,
-1601, 1602, 1601, 1602 per 29.97 frame. `raw2bmx -f` takes the video rate; the data keeps its own rate inside the
-file. The delivery script checks the pairing when given the data rate (`-e`).
+1601, 1602, 1601, 1602 per 29.97 frame (RDD 33 4.9; ST 382 6.2; RDD 9 5.1). RDD 33 Table 4 and RDD 19 give the 2:1
+relation for 50p, 59.94p and 60p; for 48p and 47.952p no Dolby E document covers it and only ST 2051's generic
+two-frame rule applies. `raw2bmx -f` takes the video rate; the data keeps its own rate inside the file. The
+delivery script checks the pairing when given the data rate (`-e`).
 
 Every row was wrapped with a real 5.1+2 Dolby E carrier at the data rate (4 s; `hd` for 25 and 29.97, `uhd` for all
 twelve): `mxf2raw -i` reports no warning, the edit rate is the video's, the data tracks are AES3 elements, the track
@@ -93,9 +124,6 @@ equals the decode of the source WAVE, except at the end, where the file is cut t
 * A track keeps the non-audio mark of its input, with the word length its channel status states, in OP-1A and
   RDD 9 output. Other clip types cannot carry it: the track is written as PCM and a warning says so.
 * `--aes3-non-audio <16|20|24>` marks every output sound track instead (OP-1A and RDD 9 only; refused otherwise).
-* The reader (`MXFSoundTrackInfo::aes3_non_audio`) takes the mark from the first fixed channel status of an AES3
-  audio descriptor: byte 0 with professional use and non-audio set; byte 2 `0x20`, `0x28` or `0x29` for 16, 20 or
-  24 bits.
 * With a 50p video and 25 fps audio the clip takes the audio's edit rate and the video track is dropped
   (`edit rate 50/1 does not equals clip edit rate 25/1`, `Ignoring track 0`): for a file whose video runs at twice
   the data rate, wrap from WAVE with `raw2bmx` (or the delivery script).
@@ -103,9 +131,9 @@ equals the decode of the source WAVE, except at the end, where the file is cut t
   `Timecode discontinuity between sequence track segments`.
 
 Checked: a 16-track OP-1A audio file and an 8-track one, each with one Dolby E pair, joined with 25 fps video into
-OP-1A and RDD 9 files. The Dolby E tracks keep `0x87` and the word length, the PCM tracks stay `0x85` (RDD 9) or BWF
-(OP-1A), every extracted track equals its input sample for sample, `mxf2raw -i` reports no warning, and a Dolby E
-decoder gives the same output as from the input file.
+OP-1A and RDD 9 files. The Dolby E tracks keep the non-audio mark and the word length, the PCM tracks stay `0x85`
+(RDD 9) or BWF (OP-1A), every extracted track equals its input sample for sample, `mxf2raw -i` reports no warning,
+and a Dolby E decoder gives the same output as from the input file.
 
 ## Checks
 
@@ -113,3 +141,19 @@ decoder gives the same output as from the input file.
   ones (the third byte is the element type).
 * `mxf2raw --ess-out prefix out.mxf` extracts each track's samples; a Dolby E track extracted this way holds the
   carrier as written.
+* `MXFDump` shows `ChannelStatusMode` and `FixedChannelStatusData` of each AES3 descriptor.
+
+## Standards
+
+| Document | Used for |
+|---|---|
+| SMPTE ST 337:2015 Format for Non-PCM Audio and Data in an AES3 Serial Digital Audio Interface | 6.2 channel status of non-PCM data (byte 0, byte 2, CRCC); 7.4 no burst placement rule of its own |
+| SMPTE ST 338 Format for Non-PCM Audio and Data in AES3 — Data Types | data type 28 Dolby E, referring to RDD 33 |
+| SMPTE RDD 33:2015 Dolby E data in ST 337 | Table 2 frame rates and samples per frame; 4.9 repetition rate and the 29.97 sequence; 4.11 Table 4 video formats and burst alignment, including 50p/59.94p/60p |
+| SMPTE RDD 19:2011 Dolby E with video above 30 Hz | 3, 9: Dolby E at 25/29.97/30 with video at 50/59.94/60 Hz, one Dolby E frame per two pictures |
+| SMPTE ST 2051:2014 Two-frame marker | the generic Fr/2 rule for non-PCM data at 48(/1.001), 50 and 60(/1.001) Hz |
+| SMPTE ST 382:2023 Mapping AES3 and Broadcast Wave Audio into the MXF Generic Container | Table 1 element types; 6.2 audio sample sequences; 7.2.1 Sound Essence Compression; 9.3.5 Tables 4 and 5 channel status mapping; Annex A descriptor items |
+| SMPTE RDD 9:2013 MXF Interoperability Specification of Sony MPEG Long GOP Products | 5.4.1.1 audio track count; Table 3 and Annex B.1 AES3 elements; Annex C video formats and rates |
+| SMPTE ST 377-1:2019 MXF File Format, ST 378:2004 Operational Pattern 1a | operational pattern labels, partitions, index tables |
+| EBU Tech 3250 Specification of the digital audio interface (AES/EBU) | channel status byte 0 and byte 2 coding; Appendix 1 CRCC with worked examples (the AES3 text itself is not freely available) |
+| SMPTE ST 12-1:2014 Time and Control Code | start timecode; drop-frame counting at 29.97 only (5.2.2, 6.2) |

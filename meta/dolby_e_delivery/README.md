@@ -27,7 +27,7 @@ or 48p, 23.976 in 23.976 or 47.952p; see the table in the docs), `-t` the start 
 
 The script gives `raw2bmx` the WAVE twice, plain and after `--aes3-non-audio`, and builds a `--track-map` that takes
 each marked track from the second copy. In an RDD 9 file every audio track is an AES3 element: unmarked tracks
-carry the channel status byte `0x85` (professional, audio, 48 kHz) and marked ones `0x87` (non-audio) with the word
+carry the channel status byte `0x85` (professional, audio, 48 kHz) and marked ones `0x83` (non-audio, SMPTE ST 337 6.2) with the word
 length. In OP1a marked tracks are AES3 elements and the others BWF elements.
 
 The script checks the track count against RDD 9 and the track numbers against the channel count; it does not check
