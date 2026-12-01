@@ -954,6 +954,10 @@ static void write_track_info(AppInfoWriter *info_writer, MXFReader *reader, MXFT
             info_writer->WriteIntegerItem("audio_ref_level", sound_info->audio_ref_level);
         if (BMX_OPT_PROP_IS_SET(sound_info->dial_norm))
             info_writer->WriteIntegerItem("dial_norm", sound_info->dial_norm);
+        if (BMX_OPT_PROP_IS_SET(sound_info->aes3_non_audio))
+            info_writer->WriteIntegerItem("aes3_non_audio", sound_info->aes3_non_audio);
+        if (BMX_OPT_PROP_IS_SET(sound_info->sound_coding))
+            info_writer->WriteAUIDItem("sound_coding", sound_info->sound_coding);
         if (sound_info->channel_assignment != g_Null_UL)
             info_writer->WriteAUIDItem("channel_assignment", sound_info->channel_assignment);
         if (!sound_info->mca_labels.empty()) {
