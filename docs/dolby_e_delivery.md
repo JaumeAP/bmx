@@ -6,19 +6,20 @@ professional, non-audio, 48 kHz and the given maximum word length (16, 20 or 24)
 and `rdd9` clip types. The option applies to the input that follows it, so in a file that mixes PCM and Dolby E
 only the Dolby E tracks carry the mark.
 
-The script [meta/dolby_e_delivery](../meta/dolby_e_delivery/README.md) builds both deliveries below (`hd` and `uhd`)
-from a video stream and a multichannel WAVE.
+The script [meta/dolby_e_delivery](../meta/dolby_e_delivery/README.md) builds both files below (`hd` and `uhd`)
+from a video stream and a multichannel WAVE. Neither the script nor this page assigns tracks: what each track
+carries, and which ones are data, is the caller's choice. Track numbers in the examples are placeholders.
 
-This page records what was found when building broadcast deliveries with it. The Dolby E carriers were 2-channel
-24-bit WAVE files whose upper 20 bits hold the ST 337 bursts.
+This page records what was found when building such files. The data tracks tested held Dolby E carriers: 24-bit
+samples whose upper 20 bits hold the ST 337 bursts.
 
 ## HD: XDCAM HD422 in RDD 9 (OP1a)
 
 ```sh
-raw2bmx -t rdd9 -f 25 -o out.mxf \
+raw2bmx -t rdd9 -f RATE -o out.mxf \
     --mpeg2lg_422p_hl_1080i video.m2v \
-    --wave stereo.wav \
-    --aes3-non-audio 20 --wave dolby_e_carrier.wav
+    --wave pcm.wav \
+    --aes3-non-audio 20 --wave data.wav
 ```
 
 * RDD 9 accepts 2, 4 or 8 audio tracks only. With 16 tracks `bmxtranswrap -t rdd9` warns
@@ -30,26 +31,30 @@ raw2bmx -t rdd9 -f 25 -o out.mxf \
   test at 25 fps).
 * `raw2bmx -t rdd9` refuses a clip with no sound track (`Require at least 1 sound track`).
 
-## UHD: 16 mono tracks in OP1a with AVC High 4:2:2 Intra (XAVC Intra class)
+## Marking some tracks of one multichannel WAVE
 
-When the AES pairs come as one 16-channel WAVE, the same file is given twice: once plain and once after
-`--aes3-non-audio`. `--track-map` then takes each output track from the right copy. Input channels are numbered
-across all inputs in order, so channel `n` of the second copy is `16 + n`. In this example pair 2 (tracks 3 and
-4) is Dolby E and every other pair is PCM:
+`--aes3-non-audio` marks a whole input. When PCM and data channels share one N-channel WAVE, the same file is given
+twice, once plain and once after `--aes3-non-audio`, and `--track-map` takes each output track from the right copy.
+Input channels are numbered from 0 across all inputs in order, so track k (1-based) comes from channel `k - 1` of
+the first copy when it is PCM and from channel `N + k - 1` of the second copy when it is data. For example, with
+N = 4 and tracks 3 and 4 as data:
 
 ```sh
-raw2bmx -t op1a -f 50 -o out.mxf \
-    --track-map '0;1;18;19;4;5;6;7;8;9;10;11;12;13;14;15' \
+raw2bmx -t op1a -f RATE -o out.mxf \
+    --track-map '0;1;6;7' \
     --avc_high_422_intra video.h264 \
-    --wave audio16.wav \
-    --aes3-non-audio 20 --wave audio16.wav
+    --wave audio.wav \
+    --aes3-non-audio 20 --wave audio.wav
 ```
 
-`--dump-track-map` prints the mapping. In the result, tracks 3 and 4 are AES3 elements (element type `0x03`) and
-the others BWF (`0x01`); `mxf2raw -i` reports no warning.
+`--dump-track-map` prints the mapping. In OP1a the marked tracks are AES3 elements (element type `0x03`) and the
+others BWF (`0x01`). The same was checked with 16 tracks; `mxf2raw -i` reports no warning.
 
-* A Dolby E carrier keeps its own frame rate (here 25) inside a 50p file: Dolby E has no 50 or 60 frame rate.
-  Whether a broadcaster accepts that is for its specification to say.
+## UHD: OP1a with AVC High 4:2:2 Intra (XAVC Intra class)
+
+* `raw2bmx -t op1a --avc_high_422_intra` wraps the video; any number of audio tracks may follow.
+* A Dolby E carrier keeps its own frame rate (25 or 29.97) inside a 50p or 59.94p file: Dolby E has no 50 or 60
+  frame rate. Whether that is accepted is for the delivery specification to say.
 * `raw2bmx` warns `AVC support is work-in-progress`.
 
 ## What does not keep the mark: bmxtranswrap
