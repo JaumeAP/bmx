@@ -2023,6 +2023,8 @@ void MXFFileReader::ProcessSoundDescriptor(FileDescriptor *file_descriptor, MXFS
         BMX_OPT_PROP_SET(sound_track_info->audio_ref_level, sound_descriptor->getAudioRefLevel());
     if (sound_descriptor->haveDialNorm())
         BMX_OPT_PROP_SET(sound_track_info->dial_norm, sound_descriptor->getDialNorm());
+    if (sound_descriptor->haveSoundEssenceCompression())
+        BMX_OPT_PROP_SET(sound_track_info->sound_coding, sound_descriptor->getSoundEssenceCompression());
 
     // Non-PCM data (SMPTE ST 382, ST 337 6.2): the first fixed channel status says professional use (byte 0 bit 0)
     // and non-audio (byte 0 bit 1). The word length comes from byte 2 (EBU Tech 3250): bits 0-2 '001' (bit 2) give a

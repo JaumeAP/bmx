@@ -13,6 +13,7 @@
 * The AES3 non-audio channel status follows SMPTE ST 337 6.2 and EBU Tech 3250: byte 0 `0x83` (emphasis bits `000`), byte 2 `0x08`/`0x28`/`0x2C` for 16/20/24 bits, Channel Status Mode `3` (FIXED, SMPTE ST 382 Table 4), one entry per channel
 * The group reader (bmxtranswrap `--group`) runs at the picture rate when the lower-rate members hold only frame-wrapped PCM sound at an integer fraction of it (e.g. 25 Hz sound with 50p video), splitting each sound frame; before, the clip took the sound rate and dropped the video
 * Added raw2bmx `--sound-coding <ul>` to set the sound descriptor's Sound Essence Coding (SMPTE ST 382 7.2.1), e.g. the Dolby E label, in OP-1A files; RDD 9 clips do not write it (RDD 9 section 7) and bmxtranswrap does not copy it
+* mxf2raw `-i` lists a sound track's `aes3_non_audio` word length and `sound_coding` label when its descriptor has them; the MXF reader exposes the label as `MXFSoundTrackInfo::sound_coding`
 
 ### Bug fixes
 
