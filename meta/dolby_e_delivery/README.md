@@ -18,10 +18,10 @@ dolby_e_delivery.sh uhd -n -o out.mxf -v video.h264 -a audio.wav -f 50 -m 3-4 -b
 ```
 
 Options: `-f` the video frame rate (required; `num`, `num/den`, `23976`, `2997`, `5994` or a decimal such as
-`29.97`, `47.952`, `59.94`), `-m` the tracks to mark (1-based numbers and ranges, e.g. `3,4` or `3-8`), `-b` the
+`29.97`, `59.94`), `-m` the tracks to mark (1-based numbers and ranges, e.g. `3,4` or `3-8`), `-b` the
 word length written in their channel status (16, 20 or 24; required with `-m`), `-e` the data's frame rate, which
-must equal the video rate or be half of it (25 in 25 or 50p, 29.97 in 29.97 or 59.94p, 30 in 30 or 60p, 24 in 24
-or 48p, 23.976 in 23.976 or 47.952p; see the table in the docs), `-t` the start timecode
+must equal the video rate, or be half of it with 50, 59.94 or 60 video only (25 in 25 or 50p, 29.97 in 29.97 or
+59.94p, 30 in 30 or 60p, 24 in 24p, 23.976 in 23.976p; 48p and 47.952p are refused; see the table in the docs), `-t` the start timecode
 (default `00:00:00:00`), `-c` the channel count when the WAVE header cannot be read, `-r` the `raw2bmx` binary,
 `-n` dry run. The output must not exist.
 

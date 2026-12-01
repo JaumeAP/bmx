@@ -20,13 +20,13 @@ usage: dolby_e_delivery.sh hd|uhd -o OUTPUT.mxf -v VIDEO -a AUDIO.wav -f RATE [o
   -v VIDEO            raw video elementary stream for the profile
   -a AUDIO.wav        24-bit 48 kHz WAVE; channel N becomes track N
   -f RATE             video frame rate: num, num/den, 23976, 2997, 5994 (as raw2bmx -f takes it) or a decimal
-                      such as 29.97, 47.952 or 59.94
+                      such as 29.97 or 59.94
   -m TRACKS           tracks (1-based) to mark as AES3 non-audio: a comma-separated list of numbers and ranges,
                       e.g. 3,4 or 3-8 (default: none)
   -b BITS             word length for the non-audio channel status: 16, 20 or 24 (required with -m)
   -e RATE             frame rate of the data in the marked tracks (e.g. a Dolby E carrier); checked against -f:
-                      the video must run at the same rate or at twice it (e.g. 25 in 25 or 50p, 30000/1001 in
-                      29.97 or 59.94p, 24 in 24 or 48p). Without -e nothing is checked
+                      the video must run at the same rate, or at twice it for 50, 59.94 or 60 video only (e.g. 25 in
+                      25 or 50p, 30000/1001 in 29.97 or 59.94p, 24 in 24p). Without -e nothing is checked
   -t TIMECODE         start timecode hh:mm:ss:ff (default 00:00:00:00)
   -c CHANNELS         channel count of AUDIO.wav when its header cannot be read
   -r RAW2BMX          raw2bmx binary (default: raw2bmx on PATH)
@@ -125,6 +125,14 @@ if [ -n "$dataRate" ]; then
     right=$((${dataRational% *} * videoDenominator))
     [ "$left" -eq "$right" ] || [ "$left" -eq $((2 * right)) ] ||
         fail "data at $dataRate does not fit video at $rate: the video must run at the same rate or twice it"
+    # Twice the data rate is defined for 50, 59.94 and 60 video only (SMPTE RDD 33 Table 4, RDD 19); no Dolby or
+    # SMPTE document allows it at 48p or 47.952p.
+    if [ "$left" -ne "$right" ]; then
+        case $((videoNumerator * 1001 / videoDenominator)) in
+            50050 | 60000 | 60060) ;;
+            *) fail "data at $dataRate in video at $rate: twice the data rate is defined for 50, 59.94 and 60 video only" ;;
+        esac
+    fi
 fi
 
 # Channel count: the fmt chunk's channel field, found by walking the chunk headers of a RIFF, RF64 or BW64 file.
