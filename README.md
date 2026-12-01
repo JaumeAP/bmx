@@ -70,6 +70,7 @@ including the following:
     * [IMF Audio Track Files](./docs/imf_audio_track_files.md)
     * [IMF ProRes Image Track Files](./docs/imf_prores_track_files.md)
 * [Audio Definition Model (ADM) & metadata RIFF chunks](./docs/audio_definition_model.md)
+* [Dolby E in MXF deliveries](./docs/dolby_e_delivery.md)
 
 ## Build, Test and Install
 
