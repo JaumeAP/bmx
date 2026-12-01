@@ -19,10 +19,14 @@ usage: dolby_e_delivery.sh hd|uhd -o OUTPUT.mxf -v VIDEO -a AUDIO.wav -f RATE [o
   -o OUTPUT.mxf       output file (must not exist)
   -v VIDEO            raw video elementary stream for the profile
   -a AUDIO.wav        24-bit 48 kHz WAVE; channel N becomes track N
-  -f RATE             frame rate, as raw2bmx -f takes it
+  -f RATE             video frame rate: num, num/den, 23976, 2997, 5994 (as raw2bmx -f takes it) or a decimal
+                      such as 29.97, 47.952 or 59.94
   -m TRACKS           tracks (1-based) to mark as AES3 non-audio: a comma-separated list of numbers and ranges,
                       e.g. 3,4 or 3-8 (default: none)
   -b BITS             word length for the non-audio channel status: 16, 20 or 24 (required with -m)
+  -e RATE             frame rate of the data in the marked tracks (e.g. a Dolby E carrier); checked against -f:
+                      the video must run at the same rate or at twice it (e.g. 25 in 25 or 50p, 30000/1001 in
+                      29.97 or 59.94p, 24 in 24 or 48p). Without -e nothing is checked
   -t TIMECODE         start timecode hh:mm:ss:ff (default 00:00:00:00)
   -c CHANNELS         channel count of AUDIO.wav when its header cannot be read
   -r RAW2BMX          raw2bmx binary (default: raw2bmx on PATH)
@@ -34,6 +38,26 @@ EOF
 fail() {
     echo "dolby_e_delivery.sh: $*" >&2
     exit 2
+}
+
+# A frame rate as "numerator denominator". The 1000/1001 rates may be written as raw2bmx's short forms
+# (23976, 2997, 5994) or as decimals.
+rational() {
+    case $1 in
+        23976 | 23.976 | 23.98) echo "24000 1001" ;;
+        2997 | 29.97) echo "30000 1001" ;;
+        47.952 | 47.95) echo "48000 1001" ;;
+        5994 | 59.94) echo "60000 1001" ;;
+        */*)
+            numerator=${1%/*}
+            denominator=${1#*/}
+            case "$numerator$denominator" in '' | *[!0-9]*) return 1 ;; esac
+            [ "$denominator" -gt 0 ] || return 1
+            echo "$numerator $denominator"
+            ;;
+        '' | *[!0-9]*) return 1 ;;
+        *) echo "$1 1" ;;
+    esac
 }
 
 [ $# -ge 1 ] || usage
@@ -52,11 +76,12 @@ audio=
 rate=
 tracks=
 bits=
+dataRate=
 timecode=00:00:00:00
 channels=
 raw2bmx=raw2bmx
 dryRun=0
-while getopts o:v:a:f:m:b:t:c:r:nh option; do
+while getopts o:v:a:f:m:b:e:t:c:r:nh option; do
     case $option in
         o) output=$OPTARG ;;
         v) video=$OPTARG ;;
@@ -64,6 +89,7 @@ while getopts o:v:a:f:m:b:t:c:r:nh option; do
         f) rate=$OPTARG ;;
         m) tracks=$OPTARG ;;
         b) bits=$OPTARG ;;
+        e) dataRate=$OPTARG ;;
         t) timecode=$OPTARG ;;
         c) channels=$OPTARG ;;
         r) raw2bmx=$OPTARG ;;
@@ -79,6 +105,22 @@ if [ -n "$tracks" ]; then
     case $bits in 16 | 20 | 24) ;; *) fail "-m needs -b 16, 20 or 24" ;; esac
 elif [ -n "$bits" ]; then
     fail "-b applies only with -m"
+fi
+
+# The video rate, passed to raw2bmx as num/den; the data rate must equal it or be half of it.
+videoRational=$(rational "$rate") || fail "invalid frame rate: $rate"
+set -- $videoRational
+videoNumerator=$1
+videoDenominator=$2
+rate="$videoNumerator/$videoDenominator"
+if [ -n "$dataRate" ]; then
+    [ -n "$tracks" ] || fail "-e applies only with -m"
+    dataRational=$(rational "$dataRate") || fail "invalid data frame rate: $dataRate"
+    set -- $dataRational
+    left=$((videoNumerator * $2))
+    right=$(($1 * videoDenominator))
+    [ "$left" -eq "$right" ] || [ "$left" -eq $((2 * right)) ] ||
+        fail "data at $dataRate does not fit video at $rate: the video must run at the same rate or twice it"
 fi
 
 # Channel count: the fmt chunk's channel field, found by walking the chunk headers of a RIFF, RF64 or BW64 file.

@@ -50,11 +50,35 @@ raw2bmx -t op1a -f RATE -o out.mxf \
 `--dump-track-map` prints the mapping. In OP1a the marked tracks are AES3 elements (element type `0x03`) and the
 others BWF (`0x01`). The same was checked with 16 tracks; `mxf2raw -i` reports no warning.
 
+## Frame rates of the data and the video
+
+A Dolby E carrier has a frame rate of its own: 23.976, 24, 25, 29.97 or 30. Its frames stay aligned with the
+pictures when the video runs at the same rate or at twice it, so that each Dolby E frame spans one or two whole
+video frames. Every other pairing puts Dolby E frame boundaries inside pictures.
+
+| Video | Data (Dolby E) | Samples per video frame | Samples per data frame | Ratio |
+|---|---|---|---|---|
+| 23.976 | 23.976 | 2002 | 2002 | 1:1 |
+| 24 | 24 | 2000 | 2000 | 1:1 |
+| 25 (25p, 50i) | 25 | 1920 | 1920 | 1:1 |
+| 29.97 (29.97p, 59.94i) | 29.97 | 1601.6 | 1601.6 | 1:1 |
+| 30 | 30 | 1600 | 1600 | 1:1 |
+| 47.952p | 23.976 | 1001 | 2002 | 2:1 |
+| 48p | 24 | 1000 | 2000 | 2:1 |
+| 50p | 25 | 960 | 1920 | 2:1 |
+| 59.94p | 29.97 | 800.8 | 1601.6 | 2:1 |
+| 60p | 30 | 800 | 1600 | 2:1 |
+
+At 29.97 and 59.94 the samples per frame are not whole: the 48 kHz audio follows the five-frame sequence 1602,
+1601, 1602, 1601, 1602 per 29.97 frame. `raw2bmx -f` takes the video rate; the data keeps its own rate inside the
+file. The delivery script checks the pairing when given the data rate (`-e`). Only 25 in 25 and 50p and 29.97 in
+29.97 were tried; the other rows follow from the arithmetic. Whether a 2:1 pairing is accepted is for the delivery
+specification to say.
+
 ## UHD: OP1a with AVC High 4:2:2 Intra (XAVC Intra class)
 
 * `raw2bmx -t op1a --avc_high_422_intra` wraps the video; any number of audio tracks may follow.
-* A Dolby E carrier keeps its own frame rate (25 or 29.97) inside a 50p or 59.94p file: Dolby E has no 50 or 60
-  frame rate. Whether that is accepted is for the delivery specification to say.
+* A Dolby E carrier keeps its own frame rate inside a file of twice that rate (see the table above).
 * `raw2bmx` warns `AVC support is work-in-progress`.
 
 ## What does not keep the mark: bmxtranswrap
