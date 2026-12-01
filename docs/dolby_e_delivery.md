@@ -113,7 +113,8 @@ equals the decode of the source WAVE, except at the end, where the file is cut t
 ## UHD: OP1a with AVC High 4:2:2 Intra (XAVC Intra class)
 
 * `raw2bmx -t op1a --avc_high_422_intra` wraps the video; any number of audio tracks may follow.
-* A Dolby E carrier keeps its own frame rate inside a file of twice that rate (see the table above).
+* A Dolby E carrier keeps its own frame rate inside a file of twice that rate (see the table above). Wrapping from
+  WAVE with `raw2bmx` and joining an audio-only MXF file with `bmxtranswrap --group` both work.
 * `raw2bmx` warns `AVC support is work-in-progress`.
 
 ## Re-wrapping MXF files: bmxtranswrap
@@ -124,11 +125,20 @@ equals the decode of the source WAVE, except at the end, where the file is cut t
 * A track keeps the non-audio mark of its input, with the word length its channel status states, in OP-1A and
   RDD 9 output. Other clip types cannot carry it: the track is written as PCM and a warning says so.
 * `--aes3-non-audio <16|20|24>` marks every output sound track instead (OP-1A and RDD 9 only; refused otherwise).
-* With a 50p video and 25 fps audio the clip takes the audio's edit rate and the video track is dropped
-  (`edit rate 50/1 does not equals clip edit rate 25/1`, `Ignoring track 0`): for a file whose video runs at twice
-  the data rate, wrap from WAVE with `raw2bmx` (or the delivery script).
+* Video at twice the sound edit rate (50p with 25 fps sound, 59.94p with 29.97, 60p with 30, 48p with 24, 47.952p
+  with 23.976): the group runs at the video rate and each sound frame is split into two edit units following the
+  48 kHz sample sequence of the video rate (960 at 50p; 801, 801, 800, 801, 801 at 59.94p, which pairs back into
+  1602, 1601, ...). This applies when every member at the lower rate holds only frame-wrapped 48 kHz PCM sound and
+  every other member runs at one rate that is an integer multiple of it; otherwise the group keeps the lowest
+  member rate, as upstream does. Before this, the clip took the sound's rate and dropped the video
+  (`edit rate 50/1 does not equals clip edit rate 25/1`).
 * Inputs whose start timecodes differ need `--group`, otherwise it stops with
   `Timecode discontinuity between sequence track segments`.
+
+Checked for the split: 8-track OP-1A audio files with a Dolby E pair at 25, 29.97, 30, 24 and 23.976 joined with AVC
+Intra video at twice the rate, and the 1:1 pairings at 25 and 29.97: the clip runs at the video rate, the video and
+every sound track equal their inputs byte for byte, the Dolby E tracks stay AES3 non-audio, `mxf2raw -i` reports no
+warning and the Dolby E decode equals the input's. bmx's own test suite (121 tests, run serially) passes.
 
 Checked: a 16-track OP-1A audio file and an 8-track one, each with one Dolby E pair, joined with 25 fps video into
 OP-1A and RDD 9 files. The Dolby E tracks keep the non-audio mark and the word length, the PCM tracks stay `0x85`
