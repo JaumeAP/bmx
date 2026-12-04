@@ -411,6 +411,48 @@ elseif(AES3_TEST STREQUAL "delivery_ed2")
         message(FATAL_ERROR "the ed2 files do not hold the samples of their own channel pair")
     endif()
 
+    # The ST 337 sync words survive the wrap at each word length. A synthetic burst start (Pa on the first channel of a
+    # pair, Pb on the second, as ST 337 4 lays them on the two subframes) is placed in the upper bits of 24-bit samples:
+    # 16 bits as Pa F872 Pb 4E1F shifted by 8, 20 bits as 6F872 and 54E1F shifted by 4, 24 bits as 96F872 and A54E1F.
+    # Both pairs of the delivery must start with their pair's Pa Pb in the extracted samples, byte for byte.
+    string(REPEAT "\\000\\000\\000" 1919 sync_zeros)
+    set(pa_16 "\\000\\162\\370")
+    set(pb_16 "\\000\\037\\116")
+    set(pa_20 "\\040\\207\\157")
+    set(pb_20 "\\360\\341\\124")
+    set(pa_24 "\\162\\370\\226")
+    set(pb_24 "\\037\\116\\245")
+    set(hex_16 "0072f8001f4e")
+    set(hex_20 "20876ff0e154")
+    set(hex_24 "72f8961f4ea5")
+    foreach(bits 16 20 24)
+        execute_process(COMMAND printf "${pa_${bits}}${sync_zeros}" OUTPUT_FILE ${prefix}_pa${bits}.raw RESULT_VARIABLE ret)
+        execute_process(COMMAND printf "${pb_${bits}}${sync_zeros}" OUTPUT_FILE ${prefix}_pb${bits}.raw RESULT_VARIABLE ret2)
+        if(NOT ret EQUAL 0 OR NOT ret2 EQUAL 0)
+            message(FATAL_ERROR "printf could not write the ${bits}-bit synthetic burst")
+        endif()
+        run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}_sync${bits}.wav
+            -q 24 --pcm ${prefix}_pa${bits}.raw -q 24 --pcm ${prefix}_pb${bits}.raw
+            -q 24 --pcm ${prefix}_pa${bits}.raw -q 24 --pcm ${prefix}_pb${bits}.raw
+        )
+        file(REMOVE ${prefix}_sync${bits}_AES1.mxf ${prefix}_sync${bits}_AES2.mxf)
+        run_command(sh ${script} ed2 -r ${RAW2BMX} -o ${prefix}_sync${bits}.mxf -a ${prefix}_sync${bits}.wav -b ${bits})
+        foreach(pair 1 2)
+            run_command(${MXF2RAW} --ess-out ${prefix}_sync${bits}_out${pair} ${prefix}_sync${bits}_AES${pair}.mxf)
+            file(READ ${prefix}_sync${bits}_out${pair}_a0.raw burst HEX)
+            string(SUBSTRING "${burst}" 0 12 burst_start)
+            if(NOT burst_start STREQUAL hex_${bits})
+                message(FATAL_ERROR "${bits}-bit ST 337 sync words of pair ${pair}: ${burst_start}, expected ${hex_${bits}}")
+            endif()
+            # Only this word length's sync words: the other two lengths' Pa Pb do not start the pair
+            foreach(other 16 20 24)
+                if(NOT other EQUAL bits AND burst_start STREQUAL hex_${other})
+                    message(FATAL_ERROR "${bits}-bit burst of pair ${pair} reads as ${other}-bit")
+                endif()
+            endforeach()
+        endforeach()
+    endforeach()
+
     # The timecode tracks run at the frame rate, here the default 25: the duration is the sound's in frames.
     math(EXPR frames "(${samples} * 25 + 47999) / 48000")
     hex_value(${frames} 8 frames_hex)
