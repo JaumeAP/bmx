@@ -128,6 +128,7 @@ OP1AFile::OP1AFile(int flavour, mxfpp::File *mxf_file, mxfRational frame_rate)
     mSetPrimaryPackage = false;
     mIndexFollowsEssence = false;
     mSignalST3792 = false;
+    mAddBodyUMID = false;
 
     mTrackIdHelper.SetId("TimecodeTrack", 901);
     mTrackIdHelper.SetStartId(MXF_PICTURE_DDEF, 1001);
@@ -178,6 +179,8 @@ OP1AFile::OP1AFile(int flavour, mxfpp::File *mxf_file, mxfRational frame_rate)
         // Above 30 Hz the system item's timecode runs at half the frame rate; the field mark flag tells the two
         // frames of a pair apart (SMPTE RDD 32 5.3.3). It changes nothing at 30 Hz and below.
         SetFieldMark(true);
+        // The Package Metadata Set carries the Body UMID (SMPTE RDD 32 5.3.4)
+        mAddBodyUMID = true;
     }
 
     // use fill key with correct version number
@@ -437,6 +440,9 @@ void OP1AFile::PrepareHeaderMetadata()
         Timecode start_timecode = mStartTimecode;
         start_timecode.AddOffset(- mOutputStartOffset, mFrameRate);
         mCPManager->SetStartTimecode(start_timecode);
+        // The Body UMID's basic part is the material package UMID (SMPTE ER 0998 4.5.3.3.1)
+        if (mAddBodyUMID)
+            mCPManager->SetBodyUMID(mMaterialPackageUID);
         mCPManager->PrepareWrite();
         mIndexTable->PrepareWrite();
     }

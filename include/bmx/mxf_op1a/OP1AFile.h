@@ -207,6 +207,7 @@ private:
     mxfUL mOPLabel;
     bool mIndexFollowsEssence;
     bool mSignalST3792;
+    bool mAddBodyUMID;
 
     int64_t mOutputStartOffset;
     int64_t mOutputEndOffset;
