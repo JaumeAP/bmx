@@ -21,6 +21,7 @@
 * The Dolby E delivery script's `uhd` profile uses `-t op1a --aes-3 --kag-size-512 --system-item` (SMPTE RDD 32 structure)
 * The Dolby E delivery script takes `-g SIZE` with the `uhd` profile to write XAVC Intra CBG (`raw2bmx --xavc-intra-cbg SIZE`)
 * mxf2raw `-i` lists a sound track's `aes3_non_audio` word length and `sound_coding` label when its descriptor has them; the MXF reader exposes the label as `MXFSoundTrackInfo::sound_coding`
+* Added raw2bmx `--opatom` to write an SMPTE ST 390 OP-Atom file with `-t op1a`: one clip-wrapped sound track, the OP-Atom label, the header metadata and the CBE index table in the header partition, the essence in one body partition, the index table repeated in the footer partition and the primary package set (ST 390 6, 8.2.4, 9.1); `OP1AFile` gains `OP1A_OP_ATOM_FLAVOUR`. The Avid OP-Atom writer (`-t avid`) is unchanged
 
 ### Bug fixes
 
