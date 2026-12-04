@@ -288,6 +288,7 @@ OP1AIndexTable::OP1AIndexTable(uint32_t index_sid, uint32_t body_sid, mxfRationa
     mEditRate = edit_rate;
     mForceWriteSliceCount = force_write_slice_count;
     mForceWriteCBEDuration0 = false;
+    mForceWriteEmptyIndexEntryArray = false;
     mSingleIndexLocation = MXF_OPT_BOOL_NOT_PRESENT;
     mSingleEssenceLocation = MXF_OPT_BOOL_NOT_PRESENT;
     mForwardIndexDirection = MXF_OPT_BOOL_NOT_PRESENT;
@@ -338,6 +339,11 @@ void OP1AIndexTable::SetRepeatIndexTable(bool enable)
 void OP1AIndexTable::ForceWriteCBEDuration0(bool enable)
 {
     mForceWriteCBEDuration0 = enable;
+}
+
+void OP1AIndexTable::ForceWriteEmptyIndexEntryArray(bool enable)
+{
+    mForceWriteEmptyIndexEntryArray = enable;
 }
 
 void OP1AIndexTable::SetInputDuration(int64_t duration)
@@ -402,6 +408,9 @@ void OP1AIndexTable::PrepareWrite()
                                                        mSliceCount, mForceWriteSliceCount, mForceWriteCBEDuration0,
                                                        mSingleIndexLocation, mSingleEssenceLocation,
                                                        mForwardIndexDirection));
+    // A CBE segment with SliceCount, PosTableCount and an empty Index Entry Array (SMPTE RDD 32 7.4.2)
+    if (mIsCBE && mForceWriteEmptyIndexEntryArray)
+        mIndexSegments.back()->GetSegment()->forceWriteEmptyIndexEntryArray(true);
     if (RequireIndexTableSegmentPair()) {
         mAVCIFirstIndexSegment = new OP1AIndexTableSegment(mIndexSID, mBodySID, mEditRate, 0, mIndexEntrySize,
                                                            mSliceCount, mForceWriteSliceCount, mForceWriteCBEDuration0,

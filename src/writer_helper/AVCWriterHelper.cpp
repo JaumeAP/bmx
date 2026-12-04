@@ -86,6 +86,7 @@ AVCWriterHelper::AVCWriterHelper()
     mIdenticalGOP = true;
     mFirstGOP = true;
     mMaxBitRate = 0;
+    mCBGFrameSize = 0;
     mMaxNumRefFrames = 0;
     mSPSConstant = true;
     mSPSFirstAUOnly = false;
@@ -442,8 +443,18 @@ void AVCWriterHelper::CompleteProcess()
     avc_sub_desc->setAVCIdenticalGOPIndicator(mIdenticalGOP);
     avc_sub_desc->setAVCMaximumGOPSize(mMaxGOP);
     avc_sub_desc->setAVCMaximumBPictureCount(mMaxBPictureCount);
-    if (mMaxBitRate > 0)
+    if (mMaxBitRate > 0) {
         avc_sub_desc->setAVCMaximumBitrate(mMaxBitRate);
+    } else if (mCBGFrameSize > 0) {
+        // Without HRD parameters: the coded frame size x the rounded frame rate x 8 (SMPTE RDD 32 Table D.4 note)
+        mxfRational rate = mDescriptorHelper->GetSampleRate();
+        if (rate.numerator > 0 && rate.denominator > 0) {
+            uint64_t rounded_rate = ((uint64_t)rate.numerator + rate.denominator - 1) / rate.denominator;
+            uint64_t bit_rate = (uint64_t)mCBGFrameSize * rounded_rate * 8;
+            if (bit_rate <= 0xffffffffULL)
+                avc_sub_desc->setAVCMaximumBitrate((uint32_t)bit_rate);
+        }
+    }
     //avc_sub_desc->setAVCAverageBitrate(); // TODO
     avc_sub_desc->setAVCMaximumRefFrames(mMaxNumRefFrames);
     if (!avc_sub_desc->haveAVCSequenceParameterSetFlag())
@@ -598,6 +609,11 @@ void AVCWriterHelper::PopDecodedFrame()
     }
 
     mDecodedFrames.erase(mDecodedFrames.begin());
+}
+
+void AVCWriterHelper::SetCBGFrameSize(uint32_t size)
+{
+    mCBGFrameSize = size;
 }
 
 uint8_t AVCWriterHelper::GetSPSFlag() const

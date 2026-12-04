@@ -71,6 +71,8 @@ public:
     void SetHeader(const unsigned char *data, uint32_t size);
     void SetSPS(const unsigned char *data, uint32_t size);
     void SetPPS(const unsigned char *data, uint32_t size);
+    // Intra CBG coded frame size; without HRD parameters it gives the AVC Maximum Bitrate (SMPTE RDD 32 Table D.4)
+    void SetCBGFrameSize(uint32_t size);
 
     void ProcessFrame(const unsigned char *data, uint32_t size);
     bool CheckTemporalOffsetsComplete(int64_t end_offset);
@@ -143,6 +145,7 @@ private:
     bool mFirstGOP;
     std::vector<int> mGOPStructure;
     uint32_t mMaxBitRate;
+    uint32_t mCBGFrameSize;
     uint8_t mMaxNumRefFrames;
     bool mSPSConstant;
     bool mSPSFirstAUOnly;

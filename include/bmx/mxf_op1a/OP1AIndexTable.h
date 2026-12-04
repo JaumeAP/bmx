@@ -157,6 +157,7 @@ public:
                        mxfOptBool forward_index_direction);
     void SetRepeatIndexTable(bool enable);
     void ForceWriteCBEDuration0(bool enable);
+    void ForceWriteEmptyIndexEntryArray(bool enable);
 
     void RegisterSystemItem();
     void RegisterPictureTrackElement(uint32_t track_index, bool is_cbe, bool apply_temporal_reordering);
@@ -223,6 +224,7 @@ private:
     mxfRational mEditRate;
     bool mForceWriteSliceCount;
     bool mForceWriteCBEDuration0;
+    bool mForceWriteEmptyIndexEntryArray;
     mxfOptBool mSingleIndexLocation;
     mxfOptBool mSingleEssenceLocation;
     mxfOptBool mForwardIndexDirection;

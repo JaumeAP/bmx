@@ -300,6 +300,11 @@ void OP1AFile::ForceWriteCBEDuration0(bool enable)
     mIndexTable->ForceWriteCBEDuration0(enable);
 }
 
+void OP1AFile::ForceWriteEmptyIndexEntryArray(bool enable)
+{
+    mIndexTable->ForceWriteEmptyIndexEntryArray(enable);
+}
+
 void OP1AFile::SetPrimaryPackage(bool enable)
 {
     mSetPrimaryPackage = enable;

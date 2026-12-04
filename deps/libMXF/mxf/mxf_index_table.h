@@ -80,6 +80,7 @@ typedef struct
     uint8_t sliceCount;
     int forceWriteSliceCount;
     int forceWriteCBEDuration0;
+    int forceWriteEmptyIndexEntryArray; /* SliceCount, PosTableCount and an empty Index Entry Array (nie = len = 0) */
     uint8_t posTableCount;
     MXFDeltaEntry *deltaEntryArray;
     MXFIndexEntry *indexEntryArray;

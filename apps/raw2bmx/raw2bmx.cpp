@@ -562,6 +562,10 @@ static void usage(const char *cmd)
     printf("    --aes-3                 Use AES-3 audio mapping\n");
     printf("    --kag-size-512          Set KAG size to 512, instead of 1\n");
     printf("    --system-item           Add system item\n");
+    printf("    --xavc-intra-cbg <size> Write AVC High 10 / 4:2:2 Intra video as XAVC Intra CBG (SMPTE RDD 32 7.3.1.1):\n");
+    printf("                            every frame is padded with zero bytes to <size> bytes and the index is CBE\n");
+    printf("                            <size> is the coded frame size of the operating point (RDD 32 Tables C.2, C.3),\n");
+    printf("                            e.g. 1250304 for 4K Class 300 or 1999872 for 4K Class 480\n");
     printf("    --primary-package       Set the header metadata set primary package property to the top-level file source package\n");
     printf("    --index-follows         The index partition follows the essence partition, even when it is CBE essence\n");
     printf("    --st379-2               Add ContainerConstraintsSubDescriptor to signal compliance with ST 379-2, MXF Constrained Generic Container\n");
@@ -928,6 +932,7 @@ int main(int argc, const char** argv)
     bool aes3 = false;
     bool kag_size_512 = false;
     bool op1a_system_item = false;
+    uint32_t xavc_intra_cbg_size = 0;
     bool op1a_primary_package = false;
     bool op1a_index_follows = false;
     bool st379_2 = false;
@@ -1554,6 +1559,25 @@ int main(int argc, const char** argv)
         else if (strcmp(argv[cmdln_index], "--system-item") == 0)
         {
             op1a_system_item = true;
+        }
+        else if (strcmp(argv[cmdln_index], "--xavc-intra-cbg") == 0)
+        {
+            if (cmdln_index + 1 >= argc)
+            {
+                usage_ref(argv[0]);
+                fprintf(stderr, "Missing argument for Option '%s'\n", argv[cmdln_index]);
+                return 1;
+            }
+            int64_t value;
+            if (!parse_int(argv[cmdln_index + 1], &value) ||
+                value <= 0 || value > 50000000)
+            {
+                usage_ref(argv[0]);
+                fprintf(stderr, "Invalid value '%s' for Option '%s'\n", argv[cmdln_index + 1], argv[cmdln_index]);
+                return 1;
+            }
+            xavc_intra_cbg_size = (uint32_t)value;
+            cmdln_index++;
         }
         else if (strcmp(argv[cmdln_index], "--primary-package") == 0)
         {
@@ -5101,7 +5125,8 @@ int main(int argc, const char** argv)
                     flavour |= OP1A_512_KAG_FLAVOUR;
                 if (op1a_system_item)
                     flavour |= OP1A_SYSTEM_ITEM_FLAVOUR;
-                if (min_part)
+                // XAVC Intra CBG: the index table and the essence in the header partition (SMPTE RDD 32 7.3.1.1)
+                if (min_part || xavc_intra_cbg_size > 0)
                     flavour |= OP1A_MIN_PARTITIONS_FLAVOUR;
                 else if (body_part)
                     flavour |= OP1A_BODY_PARTITIONS_FLAVOUR;
@@ -5210,6 +5235,12 @@ int main(int argc, const char** argv)
                 op1a_clip->SetRepeatIndexTable(true);
             if (op1a_index_follows)
                 op1a_clip->SetIndexFollowsEssence(true);
+            // XAVC Intra CBG: Index Start Position and Index Duration 0, Slice Count 0 and an empty Index Entry
+            // Array (SMPTE RDD 32 7.4.2)
+            if (xavc_intra_cbg_size > 0) {
+                op1a_clip->ForceWriteCBEDuration0(true);
+                op1a_clip->ForceWriteEmptyIndexEntryArray(true);
+            }
 
             if (st379_2)
                 op1a_clip->SetSignalST3792(true);
@@ -5557,6 +5588,15 @@ int main(int argc, const char** argv)
                         clip_track->SetAspectRatio(input->aspect_ratio);
                     if (BMX_OPT_PROP_IS_SET(input->afd))
                         clip_track->SetAFD(input->afd);
+                    if (xavc_intra_cbg_size > 0) {
+                        if (clip_type != CW_OP1A_CLIP_TYPE ||
+                            (input->essence_type != AVC_HIGH_10_INTRA && input->essence_type != AVC_HIGH_422_INTRA))
+                        {
+                            log_error("--xavc-intra-cbg requires an OP-1A clip and AVC High 10 or 4:2:2 Intra video\n");
+                            throw false;
+                        }
+                        clip_track->SetAVCCBGFrameSize(xavc_intra_cbg_size);
+                    }
                     update_header = true;
                     break;
                 case UNC_SD:

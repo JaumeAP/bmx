@@ -32,6 +32,8 @@
 #ifndef BMX_OP1A_AVC_TRACK_H_
 #define BMX_OP1A_AVC_TRACK_H_
 
+#include <vector>
+
 #include <bmx/mxf_helper/AVCMXFDescriptorHelper.h>
 #include <bmx/writer_helper/AVCWriterHelper.h>
 #include <bmx/mxf_op1a/OP1APictureTrack.h>
@@ -52,6 +54,9 @@ public:
     void SetHeader(const unsigned char *data, uint32_t size);
     void SetSPS(const unsigned char *data, uint32_t size);
     void SetPPS(const unsigned char *data, uint32_t size);
+    // Intra CBG (SMPTE RDD 32 C.1): every frame is padded with zero bytes to this coded frame size and the picture
+    // element is indexed as constant bytes per element. 0 (default) means variable size.
+    void SetCBGFrameSize(uint32_t size);
 
 protected:
     virtual void PrepareWrite(uint8_t track_count);
@@ -60,6 +65,8 @@ protected:
 
 private:
     AVCWriterHelper mWriterHelper;
+    uint32_t mCBGFrameSize;
+    std::vector<unsigned char> mCBGPadding;
 };
 
 
