@@ -175,6 +175,9 @@ OP1AFile::OP1AFile(int flavour, mxfpp::File *mxf_file, mxfRational frame_rate)
         SetPartitionInterval((int64_t)(60 * frame_rate.numerator / frame_rate.denominator));
     } else if ((flavour & OP1A_SYSTEM_ITEM_FLAVOUR)) {
         SetAddSystemItem(true);
+        // Above 30 Hz the system item's timecode runs at half the frame rate; the field mark flag tells the two
+        // frames of a pair apart (SMPTE RDD 32 5.3.3). It changes nothing at 30 Hz and below.
+        SetFieldMark(true);
     }
 
     // use fill key with correct version number

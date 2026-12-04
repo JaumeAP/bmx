@@ -223,6 +223,25 @@ elseif(AES3_TEST STREQUAL "raw2bmx_op1a_rdd32")
     expect_count(${prefix}.mxf "${status}" 1 "20-bit non-audio channel status")
     expect_count(${prefix}.mxf "${fixed_mode}" 1 "FIXED channel status mode")
 
+elseif(AES3_TEST STREQUAL "raw2bmx_op1a_rdd32_50p")
+    # At 50p the system item's timecode (User Date, CP tag 0x81, SMPTE ST 12 in ST 331 order) runs at 25 and the
+    # field mark (bit 7 of the hours byte at 25) is set on the second frame of each pair (SMPTE RDD 32 5.3.3).
+    run_command(${CREATE_TEST_ESSENCE} -t 8 -d 24 ${prefix}_video)
+    run_command(${RAW2BMX} --regtest -t op1a --aes-3 --kag-size-512 --system-item -f 50 -o ${prefix}.mxf
+        --avci100_1080p ${prefix}_video
+        -q 24 --pcm ${prefix}_audio
+    )
+    # The pack's Essence Container label, the zero Creation Date, then the User Date.
+    string(REPEAT "00" 17 creation_date)
+    set(user_date "060e2b34040101030d010301027f0100${creation_date}81")
+    expect_count(${prefix}.mxf "060e2b34020501010d01030104010100" 24 "CP system items")
+    expect_count(${prefix}.mxf "${user_date}00000000" 1 "first frame of pair 00:00:00:00")
+    expect_count(${prefix}.mxf "${user_date}00000080" 1 "second frame of pair 00:00:00:00, field mark set")
+    expect_count(${prefix}.mxf "${user_date}[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]00" 12
+        "frames without field mark")
+    expect_count(${prefix}.mxf "${user_date}[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]80" 12
+        "frames with field mark")
+
 else()
     message(FATAL_ERROR "unknown test ${AES3_TEST}")
 endif()

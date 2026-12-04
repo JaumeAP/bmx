@@ -123,6 +123,15 @@ equals the decode of the source WAVE, except at the end, where the file is cut t
   non-audio status (`3` FIXED, `0x83`).
 * The index table follows the essence in a body partition of its own (RDD 32 7.3.2), and the file ends with a
   random index pack.
+* The system item follows RDD 32 5.3 (SMPTE ST 385, ST 326):
+  * a 57-byte System Metadata Pack with bitmap `0x5C`, the content package rate, a continuity count rising by one
+    per frame, the `MultipleWrappings` label of the Multiple Descriptor, a zero Creation Date, and the timecode in
+    the User Date (CP tag `0x81`);
+  * at 50p and 59.94p the timecode runs at half the frame rate, and the field mark is set on the second frame of
+    each pair;
+  * the Package Metadata Set is empty, where RDD 32 5.3.4 recommends ("should") a Body UMID and requires decoders
+    to accept an empty set;
+  * the whole item fills one KAG of 512 bytes.
 * A Dolby E carrier keeps its own frame rate inside a file of twice that rate (see the table above). Wrapping from
   WAVE with `raw2bmx` and joining an audio-only MXF file with `bmxtranswrap --group` both work.
 * `raw2bmx` warns `AVC support is work-in-progress`.
