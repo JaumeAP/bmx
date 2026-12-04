@@ -11,6 +11,10 @@
 #        class; SMPTE RDD 32 structure). -g SIZE makes it XAVC Intra CBG (--xavc-intra-cbg SIZE).
 #   xavc-hd  raw2bmx -t op1a with AVC High 4:2:2 Intra 1920x1080 video (XAVC HD Intra class 100) in OP1a. -g SIZE
 #        is required: the coded frame size of the CBG operating point is not given in this repository.
+#   ed2  no video. Dolby Atmos over Dolby E (ED2): a 4-channel WAVE holding two AES3 non-audio pairs (AES1, AES2)
+#        becomes two SMPTE ST 390 OP-Atom files, OUTPUT_AES1.mxf and OUTPUT_AES2.mxf, each with one 2-channel
+#        non-audio sound track (raw2bmx -t op1a --opatom). The ED2 payload is not public: the script wraps a carrier
+#        that is already encoded and does not encode it.
 #
 # See docs/dolby_e_delivery.md.
 set -eu
@@ -18,8 +22,13 @@ set -eu
 usage() {
     cat <<'EOF'
 usage: dolby_e_delivery.sh hd|op1a-hd|uhd|xavc-hd -o OUTPUT.mxf -v VIDEO -a AUDIO.wav -f RATE [options]
+       dolby_e_delivery.sh ed2 -o OUTPUT.mxf -a AUDIO.wav -b BITS [-r RAW2BMX] [-n]
 
-  hd|op1a-hd|uhd|xavc-hd
+  hd|op1a-hd|uhd|xavc-hd|ed2
+                      ed2: no video; the 4-channel AUDIO.wav (channels 1-2 = AES1, 3-4 = AES2) is written as two
+                      SMPTE ST 390 OP-Atom files, OUTPUT_AES1.mxf and OUTPUT_AES2.mxf (OUTPUT must end in .mxf),
+                      each one 2-channel AES3 non-audio track with the Dolby E sound coding label; -b is required,
+                      -v -f -m -e -g -t -R do not apply. The ED2 payload must already be encoded in the WAVE
                       hd: raw2bmx -t rdd9 with --mpeg2lg_422p_hl_1080i video (2, 4 or 8 audio tracks)
                       op1a-hd: raw2bmx -t op1a with --mpeg2lg_422p_hl_1080i video (any number of audio tracks)
                       uhd: raw2bmx -t op1a --aes-3 --kag-size-512 --system-item with --avc_high_422_intra video
@@ -86,8 +95,10 @@ case ${profile} in
     # SMPTE RDD 32 (XAVC MXF): KAG 512, a CP system item and AES3 sound elements (7.1, Annex B).
     uhd) clip=op1a; videoOption=--avc_high_422_intra; clipOptions="--aes-3 --kag-size-512 --system-item" ;;
     xavc-hd) clip=op1a; videoOption=--avc_high_422_intra; clipOptions= ;;
+    # ED2: audio only, two OP-Atom files (SMPTE ST 390 allows one essence track per file); see the ed2 block below.
+    ed2) clip=op1a; videoOption=; clipOptions= ;;
     -h | --help) usage ;;
-    *) fail "profile must be hd, op1a-hd, uhd or xavc-hd" ;;
+    *) fail "profile must be hd, op1a-hd, uhd, xavc-hd or ed2" ;;
 esac
 
 output=
@@ -98,7 +109,7 @@ tracks=
 bits=
 dataRate=
 cbgSize=
-timecode=00:00:00:00
+timecode=
 channels=
 bitsPerSample=
 raw2bmx=raw2bmx
@@ -122,11 +133,27 @@ while getopts o:v:a:f:m:b:e:g:t:c:r:nhR option; do
         *) usage ;;
     esac
 done
-[ -n "${output}" ] && [ -n "${video}" ] && [ -n "${audio}" ] && [ -n "${rate}" ] || usage
-[ -f "${video}" ] || fail "no video file: ${video}"
-[ -f "${audio}" ] || fail "no audio file: ${audio}"
-[ -e "${output}" ] && fail "output exists: ${output}"
-if [ -n "${tracks}" ]; then
+if [ "${profile}" = ed2 ]; then
+    [ -n "${output}" ] && [ -n "${audio}" ] || usage
+    [ -z "${video}${rate}${tracks}${dataRate}${cbgSize}${timecode}" ] && [ "${rtve}" -eq 0 ] ||
+        fail "ed2 takes no -v, -f, -m, -e, -g, -t or -R"
+    case ${bits} in 16 | 20 | 24) ;; *) fail "ed2 needs -b 16, 20 or 24" ;; esac
+    case ${output} in *.mxf) ;; *) fail "ed2 output must end in .mxf: ${output}" ;; esac
+    outputBase=${output%.mxf}
+    [ -f "${audio}" ] || fail "no audio file: ${audio}"
+    for companion in "${outputBase}_AES1.mxf" "${outputBase}_AES2.mxf"; do
+        [ -e "${companion}" ] && fail "output exists: ${companion}"
+    done
+else
+    timecode=${timecode:-00:00:00:00}
+    [ -n "${output}" ] && [ -n "${video}" ] && [ -n "${audio}" ] && [ -n "${rate}" ] || usage
+    [ -f "${video}" ] || fail "no video file: ${video}"
+    [ -f "${audio}" ] || fail "no audio file: ${audio}"
+    [ -e "${output}" ] && fail "output exists: ${output}"
+fi
+if [ "${profile}" = ed2 ]; then
+    :
+elif [ -n "${tracks}" ]; then
     case ${bits} in 16 | 20 | 24) ;; *) fail "-m needs -b 16, 20 or 24" ;; esac
 elif [ -n "${bits}" ]; then
     fail "-b applies only with -m"
@@ -141,33 +168,35 @@ if [ -n "${cbgSize}" ]; then
 fi
 
 # The video rate, passed to raw2bmx as num/den; the data rate must equal it or be half of it.
-videoRational=$(rational "${rate}")
-[ -n "${videoRational}" ] || fail "invalid frame rate: ${rate}"
-videoNumerator=${videoRational% *}
-videoDenominator=${videoRational#* }
-rate="${videoNumerator}/${videoDenominator}"
-# RDD 9 Annex C: HD422 1920x1080 at 23.98p, 25p, 29.97p, 50i or 59.94i.
-if [ "${profile}" = hd ]; then
-    case ${rate} in 24000/1001 | 25/1 | 30000/1001) ;;
-        *) fail "RDD 9 HD422 1080 runs at 24000/1001, 25 or 30000/1001 (23.98p, 25p/50i, 29.97p/59.94i), not ${rate}" ;;
-    esac
-fi
-if [ -n "${dataRate}" ]; then
-    [ -n "${tracks}" ] || fail "-e applies only with -m"
-    dataRational=$(rational "${dataRate}")
-    [ -n "${dataRational}" ] || fail "invalid data frame rate: ${dataRate}"
-    left=$((videoNumerator * ${dataRational#* }))
-    right=$((${dataRational% *} * videoDenominator))
-    [ "${left}" -eq "${right}" ] || [ "${left}" -eq $((2 * right)) ] ||
-        fail "data at ${dataRate} does not fit video at ${rate}: the video must run at the same rate or twice it"
-    # Twice the data rate is defined for 50, 59.94 and 60 video only (SMPTE RDD 33 Table 4, RDD 19); no Dolby or
-    # SMPTE document allows it at 48p or 47.952p.
-    if [ "${left}" -ne "${right}" ]; then
-        case $((videoNumerator * 1001 / videoDenominator)) in
-            50050 | 60000 | 60060) ;;
-            *) fail "data at ${dataRate} in video at ${rate}:" \
-                "twice the data rate is defined for 50, 59.94 and 60 video only" ;;
+if [ "${profile}" != ed2 ]; then
+    videoRational=$(rational "${rate}")
+    [ -n "${videoRational}" ] || fail "invalid frame rate: ${rate}"
+    videoNumerator=${videoRational% *}
+    videoDenominator=${videoRational#* }
+    rate="${videoNumerator}/${videoDenominator}"
+    # RDD 9 Annex C: HD422 1920x1080 at 23.98p, 25p, 29.97p, 50i or 59.94i.
+    if [ "${profile}" = hd ]; then
+        case ${rate} in 24000/1001 | 25/1 | 30000/1001) ;;
+            *) fail "RDD 9 HD422 1080 runs at 24000/1001, 25 or 30000/1001 (23.98p, 25p/50i, 29.97p/59.94i), not ${rate}" ;;
         esac
+    fi
+    if [ -n "${dataRate}" ]; then
+        [ -n "${tracks}" ] || fail "-e applies only with -m"
+        dataRational=$(rational "${dataRate}")
+        [ -n "${dataRational}" ] || fail "invalid data frame rate: ${dataRate}"
+        left=$((videoNumerator * ${dataRational#* }))
+        right=$((${dataRational% *} * videoDenominator))
+        [ "${left}" -eq "${right}" ] || [ "${left}" -eq $((2 * right)) ] ||
+            fail "data at ${dataRate} does not fit video at ${rate}: the video must run at the same rate or twice it"
+        # Twice the data rate is defined for 50, 59.94 and 60 video only (SMPTE RDD 33 Table 4, RDD 19); no Dolby or
+        # SMPTE document allows it at 48p or 47.952p.
+        if [ "${left}" -ne "${right}" ]; then
+            case $((videoNumerator * 1001 / videoDenominator)) in
+                50050 | 60000 | 60060) ;;
+                *) fail "data at ${dataRate} in video at ${rate}:" \
+                    "twice the data rate is defined for 50, 59.94 and 60 video only" ;;
+            esac
+        fi
     fi
 fi
 
@@ -203,6 +232,11 @@ fi
 case ${channels} in '' | *[!0-9]* | 0) fail "invalid channel count: ${channels}" ;; *) ;; esac
 if [ "${profile}" = hd ]; then
     case ${channels} in 2 | 4 | 8) ;; *) fail "RDD 9 takes 2, 4 or 8 audio tracks, not ${channels}" ;; esac
+fi
+# ED2: two AES3 pairs, AES1 (channels 1-2) and AES2 (channels 3-4). The data words must fit the WAVE word length.
+if [ "${profile}" = ed2 ]; then
+    [ "${channels}" -eq 4 ] || fail "ed2 takes a 4-channel WAVE (AES1 and AES2 pairs), not ${channels} channels"
+    [ "${bitsPerSample}" -ge "${bits}" ] || fail "ed2 -b ${bits} does not fit the ${bitsPerSample}-bit WAVE ${audio}"
 fi
 # TV 2 Denmark 5.2: 10 tracks (stereo, 5.1 or silence, M&E or silence), 50 fps preferred, 25 possible.
 if [ "${profile}" = xavc-hd ]; then
@@ -250,6 +284,24 @@ case ${profile} in
     xavc-hd) videoColour="--color-prim bt709 --coding-eq bt709 --transfer-ch bt709" ;;
     *) [ "${rtve}" -eq 0 ] || videoColour="--color-prim bt709 --coding-eq bt709 --transfer-ch bt709" ;;
 esac
+
+# ED2: one OP-Atom file per AES pair. The WAVE is passed once; --track-map takes channels 0,1 (AES1) or 2,3 (AES2) as
+# the single 2-channel track. Dolby E sound coding label: SMPTE ST 382 7.2.1 (the one raw2bmx documents for Dolby E).
+if [ "${profile}" = ed2 ]; then
+    dolbyECoding=urn:smpte:ul:060e2b34.04010101.04020202.03021c00
+    pair=1
+    for pairChannels in 0,1 2,3; do
+        set -- "${raw2bmx}" -t "${clip}" --opatom -o "${outputBase}_AES${pair}.mxf" --track-map "${pairChannels}" \
+            --aes3-non-audio "${bits}" --sound-coding "${dolbyECoding}" --wave "${audio}"
+        if [ "${dryRun}" -eq 1 ]; then
+            printf '%s\n' "$*"
+        else
+            "$@"
+        fi
+        pair=$((pair + 1))
+    done
+    exit 0
+fi
 
 # clipOptions and videoColour are unquoted on purpose: each holds whole options separated by spaces.
 # shellcheck disable=SC2086
