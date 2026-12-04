@@ -2,8 +2,9 @@
 
 `dolby_e_delivery.sh` wraps a video elementary stream and a multichannel WAVE into an MXF file with `raw2bmx`: one
 mono track per WAVE channel, in order, and the tracks named with `-m` marked as AES3 non-audio
-(`--aes3-non-audio`), for SMPTE ST 337 data such as Dolby E. The script assigns nothing: which channel holds what,
-and which tracks are data, is decided by whoever prepares the WAVE and calls it.
+(`--aes3-non-audio`), for SMPTE ST 337 data such as Dolby E. The `audio` profile wraps the WAVE alone. The script
+assigns nothing: which channel holds what, and which tracks are data, is decided by whoever prepares the WAVE and
+calls it.
 
 | Profile | Clip type | Video input | Audio tracks | Colour metadata |
 |---|---|---|---|---|
@@ -11,26 +12,34 @@ and which tracks are data, is decided by whoever prepares the WAVE and calls it.
 | `op1a-hd` | `op1a` (XDCAM HD422 in MXF OP1a, not RDD 9) | `--mpeg2lg_422p_hl_1080i` | as many as the WAVE has (BSkyB: 12) | with `-R` only: BT.709 |
 | `uhd` | `op1a --aes-3 --kag-size-512 --system-item` (SMPTE RDD 32 structure) | `--avc_high_422_intra` (the XAVC Intra class) | as many as the WAVE has | with `-R` only: BT.2020, HLG |
 | `xavc-hd` | `op1a` (XAVC HD Intra, class 100 CBG, 1920x1080) | `--avc_high_422_intra` with `-g SIZE` (required) | as many as the WAVE has (TV 2 Denmark: 10) | always: BT.709 |
+| `audio` | `op1a`, frame wrapped at the `-f` edit rate | none | as many as the WAVE has | none |
 
 `op1a-hd` and `xavc-hd` need a 24-bit WAVE; so does any profile with `-R`.
 
 ```sh
 dolby_e_delivery.sh hd|op1a-hd|uhd|xavc-hd -o OUTPUT.mxf -v VIDEO -a AUDIO.wav -f RATE [-m TRACKS -b BITS] [options]
+dolby_e_delivery.sh audio -o OUTPUT.mxf -a AUDIO.wav -f RATE [-m TRACKS -b BITS [-s UL]] [options]
 
 # Print the raw2bmx command only
 dolby_e_delivery.sh uhd -n -o out.mxf -v video.h264 -a audio.wav -f 50 -m 3-4 -b 20
+
+# Sound only: tracks 3-4 a 25 fps Dolby E pair with the Dolby E Sound Essence Coding
+dolby_e_delivery.sh audio -o out.mxf -a audio.wav -f 25 -m 3-4 -b 20 -e 25 \
+    -s urn:smpte:ul:060e2b34.04010101.04020202.03021c00
 ```
 
-Options: `-f` the video frame rate (required; `num`, `num/den`, `23976`, `2997`, `5994` or a decimal such as
-`29.97`, `59.94`), `-m` the tracks to mark (1-based numbers and ranges, e.g. `3,4` or `3-8`), `-b` the
+Options: `-f` the video frame rate, or with `audio` the edit rate (required; `num`, `num/den`, `23976`, `2997`,
+`5994` or a decimal such as `29.97`, `59.94`), `-m` the tracks to mark (1-based numbers and ranges, e.g. `3,4` or `3-8`), `-b` the
 word length written in their channel status (16, 20 or 24; required with `-m`), `-e` the data's frame rate, which
 must equal the video rate, or be half of it with 50, 59.94 or 60 video only (25 in 25 or 50p, 29.97 in 29.97 or
-59.94p, 30 in 30 or 60p, 24 in 24p, 23.976 in 23.976p; 48p and 47.952p are refused; see the table in the docs),
+59.94p, 30 in 30 or 60p, 24 in 24p, 23.976 in 23.976p; 48p and 47.952p are refused; see the table in the docs; with
+`audio` it must equal the edit rate), `-s` (`audio` only, with `-m`) the marked tracks' Sound Essence Coding
+(`raw2bmx --sound-coding`, SMPTE ST 382 7.2.1; RDD 9 and RDD 32 files carry none, and the video profiles refuse it),
 `-g` (`uhd` and `xavc-hd`; required for `xavc-hd`) XAVC Intra CBG with the given coded frame size in bytes
 (`raw2bmx --xavc-intra-cbg`; SMPTE RDD 32 Tables C.2 and C.3 for `uhd`, e.g. `1250304` for 4K Class 300, `1999872` for
 4K Class 480; the `xavc-hd` size is not in this repository; without it the index is VBE, as for Intra VBR), `-t` the start timecode
 (default `00:00:00:00`), `-c` the channel count when the WAVE header cannot be read, `-r` the `raw2bmx` binary,
-`-n` dry run, `-R` RTVE MXF settings (RTVE technical specification of 07/07/2026, sections 1 and 2): colour
+`-n` dry run, `-R` (not with `audio`) RTVE MXF settings (RTVE technical specification of 07/07/2026, sections 1 and 2): colour
 metadata (`hd`, `op1a-hd`: BT.709 primaries, coding equations and transfer; `uhd`: BT.2020 primaries and coding
 equations, HLG transfer) and a required 24-bit WAVE. The output must not exist.
 
@@ -38,7 +47,9 @@ The script gives `raw2bmx` the WAVE twice, plain and after `--aes3-non-audio`, a
 each marked track from the second copy. In an RDD 9 file every audio track is an AES3 element: unmarked tracks
 carry the channel status byte `0x85` (professional, audio, 48 kHz) and marked ones `0x83` (non-audio, SMPTE ST 337 6.2; `0xA3` when unlocked) with the word
 length. The `uhd` profile passes `--aes-3`, so the same holds there: every track is an AES3 element, PCM tracks
-with `0x85` and Channel Status Mode `1` MINIMUM (RDD 32 Annex B).
+with `0x85` and Channel Status Mode `1` MINIMUM (RDD 32 Annex B). The `audio` profile does not pass `--aes-3`:
+unmarked tracks are Broadcast Wave elements and only marked tracks are AES3 elements. The test
+`bmx_aes3_non_audio_delivery_audio` runs that profile and checks the elements, the marks, the label and the essence.
 
 To lint the script, `meta/setup-shellcheck-scratch.sh SCRATCH_DIR` installs the official ShellCheck release
 binary (checked against its SHA-256) under `SCRATCH_DIR/tools` and prints its path:
