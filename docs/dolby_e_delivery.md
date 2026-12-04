@@ -189,24 +189,29 @@ The WAVE is a complete copy of the sound; a tool that must not stage it reads th
 ## RTVE delivery specification
 
 RTVE's "Entrega de materiales en RTVE - Especificaciones técnicas" (07/07/2026, 19 pages) sets the rules for
-masters delivered to RTVE. The `hd` and `uhd` profiles of the delivery script cover its Dolby E master
-(section 1 for HD, section 2 for UHD). Status of each rule against bmx:
+masters delivered to RTVE. The `rtve-hd` and `rtve-uhd` profiles of the delivery script cover its emission masters
+(section 1 for HD, section 2 for UHD); `hd -R` and `uhd -R` write the same files without the RTVE track and rate
+checks. Status of each rule against bmx:
 
 | RTVE rule | Section | Status in bmx |
 |---|---|---|
 | HD master: OP1a, XDCAM HD422 at 50 Mbps, 1920x1080, 25 fps interlaced, 4:2:2, 8 bits | 1.1, 1.2 | `hd` profile (RDD 9, `mpeg2lg_422p_hl_1080i`); the spec's bit rate is not checked by the script |
-| Audio: PCM 24 bits, 48 kHz | 1.3, 2.3 | Checked by the script from the WAVE header: 48 kHz for every profile, 24 bits with `-R` |
-| Dolby E frames at 20 bits | 1.3, 2.3 | `-b 20` |
-| Dolby E at the video frame rate, no delay | 1.3, 2.3 | Supported: data rate equal to the video rate (1:1) |
+| Audio: PCM 24 bits, 48 kHz | 1.3, 2.3 | Checked by the script from the WAVE header: 48 kHz for every profile, 24 bits with `-R`, `rtve-hd` and `rtve-uhd` |
+| Dolby E frames at 20 bits | 1.3, 2.3 | `-b 20`; required by `rtve-hd` and `rtve-uhd` |
+| Dolby E at the video frame rate, no delay | 1.3, 2.3 | HD: 25 in 25 (1:1). UHD at 50p: Dolby E has no 50 fps rate (SMPTE RDD 33 Table 2), so it runs at 25, one Dolby E frame per two pictures (RDD 33 Table 4, RDD 19); `-e 25`. The script refuses `-e` above 30. Not confirmed with RTVE. The burst alignment itself is the encoder's |
+| HD audio: 8 tracks even if some are empty; 1-2 Castilian Lt/Rt (PCM); 3-4 original Lt/Rt (PCM) or the co-official 2+2+2+2 (Dolby E); 5-6 Castilian Dolby E; 7-8 original Dolby E | 1.3 | `rtve-hd` takes exactly 8 tracks and Dolby E only in whole pairs among 3-8 (`-m 5-8` or `-m 3-8`). What each track holds is not checked |
+| UHD audio: 16 tracks; 1-2 Castilian L/R; 3-4 Dolby E original (5.1+2); 5-14 Dolby Atmos 5.1.4 Castilian (L R C LFE Ls Rs Tfl Tfr Tbl Tbr); 15-16 audio description; PCM 24 bits except the Dolby E pair | 2.3 | `rtve-uhd` takes exactly 16 tracks and Dolby E only on 3-4. The Atmos bed is 10 PCM tracks, written as any other PCM track; no ADM, IAB or object metadata is asked for or written. What each track holds is not checked |
+| Immersive audio "in Dolby Atmos" | 2 | Met by the 5.1.4 channel bed of 2.3, carried as PCM. A 5.1.4 soundtrack for dubbing (section 31) is a separate 24-bit WAVE, outside the MXF |
 | Loudness -23 LUFS ±1 LU, true peak 1 dBTP, measured per EBU R128 and EBU Tech 3341 | 1.3, 2.3 | Not checked: bmx does not measure loudness |
 | Dolby E metadata: dynamic range profile for RF, downmix Lo/Ro, Surround Phase Shift Disabled, LFE present | 1.3, 2.3 | Not written or checked: bmx does not set Dolby E metadata; the caller's encoder does |
 | HD colorimetry: ITU-R BT.709 colour space | 1.2, 12.1.1 | Written with `-R`: the script passes BT.709 primaries, coding equations and transfer to `raw2bmx`. The command line is checked; the colour fields are not read back from the file (`mxf2raw --info` does not print them). The picture itself is not checked |
 | UHD colorimetry and HDR: ITU-R BT.2020 colour space, ITU-R BT.2100 HLG, HLG curve per BBC White Paper 309, exposure levels per ITU-R BT.2390-8 and BT.2408 | 2.1, 12.1.2 | With `-R` on `uhd` the script passes BT.2020 primaries and coding equations and the HLG transfer to `raw2bmx`. The HLG curve, the exposure levels and the picture itself are not checked; the video input must already meet them |
 | Black of 2 s before the first image when the sound is Dolby E 5.1 | 1.1 | Not added: the video input must carry it |
 | Timecode starts at 00:00:00:00 | 1.1, 2.1 | Default of the script (`-t`) |
-| UHD: 3840x2160, 50 fps, BT.2020, HLG, at least 10 bits | 2.1 | `uhd` profile (AVC High 4:2:2 Intra); the video input must already meet these values |
-| UHD: XAVC Intra 300 in `.mxf` (XAVC Long GOP 200 is also allowed) | 2.2 | `uhd` profile writes XAVC Intra; Long GOP is not supported by the script |
-| UHD audio: 16 channels, with the channel layout of the spec | 2.3 | Track mapping is the caller's choice; the script does not check the layout |
+| HD: 25 frames, interlaced | 1.2 | `rtve-hd` refuses any other rate (`hd` also takes 23.98 and 29.97) |
+| UHD: 3840x2160, 50 fps, BT.2020, HLG, at least 10 bits | 2.1 | `rtve-uhd` refuses any rate but 50 and writes BT.2020 and HLG (AVC High 4:2:2 Intra); the picture size, bit depth and picture must already meet these values |
+| UHD: XAVC Intra 300 or XAVC Long GOP 200 in `.mxf`, or ProRes in `.mov` | 2.2 | `rtve-uhd` writes XAVC Intra (`-g 1250304` for Class 300 CBG); Long GOP and ProRes are not written by the script |
+| Textless material after 10 s of black | 1.1 | Not added: the video input must carry it |
 | File names: `Title_Year_MATERIAL`, no accents, spaces, punctuation or ñ | 1.4, 2.4 | Not checked: `-o` accepts any name |
 
 Items outside bmx: subtitles (EBU-STL), audio description (BWF), promotional and press material.
@@ -235,4 +240,4 @@ Items outside bmx: subtitles (EBU-STL), audio description (BWF), promotional and
 | EBU TECH 3264 | EBU-STL subtitle file format; referenced by RTVE §22, outside bmx |
 | UNE 153010 | Subtitling norm; referenced by RTVE §22, outside bmx |
 | UNE 153020 | Audio description norm; referenced by RTVE §23, outside bmx |
-| Dolby Atmos 5.1.4 audio layout | Immersive audio track layout in RTVE §2.3 and §31; referenced by RTVE, not used by bmx |
+| Dolby Atmos 5.1.4 audio layout | Immersive audio track layout in RTVE §2.3 and §31: a 10-channel bed carried as PCM tracks 5-14 of `rtve-uhd`; bmx writes no Atmos metadata and RTVE asks for none |
