@@ -126,7 +126,8 @@ equals the decode of the source WAVE, except at the end, where the file is cut t
 * `--avc_high_422_intra` alone gives a VBE index, the layout of XAVC Intra VBR and Long GOP (RDD 32 7.3.1.3).
 * `--xavc-intra-cbg <size>` writes XAVC Intra CBG (RDD 32 7.3.1.1, 7.4.2), for AVC High 10 or High 4:2:2 Intra
   video in OP-1A:
-  * each frame is padded with trailing zero bytes (H.264 Annex B `trailing_zero_8bits`) to `<size>`, the coded
+  * each frame is padded with a filler data NAL unit (H.264 7.3.2.7: start code, NAL header `0x0C`, `0xFF`
+    bytes, `0x80`; Annex B `trailing_zero_8bits` when the gap is under 6 bytes) to `<size>`, the coded
     frame size of the operating point (RDD 32 Tables C.2 and C.3, e.g. `1250304` for 4K Class 300 and `1999872` for
     4K Class 480); a larger frame stops the wrap;
   * the index table and the essence go in the header partition, with no body partition;

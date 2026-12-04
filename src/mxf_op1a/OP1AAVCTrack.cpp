@@ -33,6 +33,8 @@
 #include "config.h"
 #endif
 
+#include <string.h>
+
 #include <bmx/mxf_op1a/OP1AAVCTrack.h>
 #include <bmx/mxf_op1a/OP1AFile.h>
 #include <bmx/BMXException.h>
@@ -101,12 +103,22 @@ void OP1AAVCTrack::WriteSamplesInt(const unsigned char *data, uint32_t size, uin
     mWriterHelper.ProcessFrame(data, size);
 
     if (mCBGFrameSize > 0) {
-        // Intra CBG: pad the access unit with trailing zero bytes (ITU-T H.264 Annex B trailing_zero_8bits) to the
-        // constant coded frame size. The index table is CBE, so no index entries are written.
+        // Intra CBG: pad the access unit to the constant coded frame size with a filler data NAL unit (ITU-T H.264
+        // 7.3.2.7: start code, NAL header 0x0c, 0xff bytes, rbsp_trailing_bits 0x80). A gap too small for one (under
+        // 6 bytes) is filled with Annex B trailing_zero_8bits. The index table is CBE, so no index entries are written.
         BMX_CHECK_M(size <= mCBGFrameSize,
                     ("AVC frame size %u exceeds the CBG coded frame size %u", size, mCBGFrameSize));
-        if (mCBGPadding.size() < mCBGFrameSize - size)
-            mCBGPadding.resize(mCBGFrameSize - size, 0);
+        uint32_t gap = mCBGFrameSize - size;
+        if (mCBGPadding.size() < gap)
+            mCBGPadding.resize(gap);
+        if (gap >= 6) {
+            static const unsigned char FILLER_NAL_START[5] = {0x00, 0x00, 0x00, 0x01, 0x0c};
+            memcpy(&mCBGPadding[0], FILLER_NAL_START, sizeof(FILLER_NAL_START));
+            memset(&mCBGPadding[5], 0xff, gap - 6);
+            mCBGPadding[gap - 1] = 0x80;
+        } else if (gap > 0) {
+            memset(&mCBGPadding[0], 0, gap);
+        }
 
         CDataBuffer data_array[2];
         data_array[0].data = (unsigned char*)data;

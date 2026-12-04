@@ -563,7 +563,7 @@ static void usage(const char *cmd)
     printf("    --kag-size-512          Set KAG size to 512, instead of 1\n");
     printf("    --system-item           Add system item\n");
     printf("    --xavc-intra-cbg <size> Write AVC High 10 / 4:2:2 Intra video as XAVC Intra CBG (SMPTE RDD 32 7.3.1.1):\n");
-    printf("                            every frame is padded with zero bytes to <size> bytes and the index is CBE\n");
+    printf("                            every frame is padded with a filler data NAL unit to <size> bytes and the index is CBE\n");
     printf("                            <size> is the coded frame size of the operating point (RDD 32 Tables C.2, C.3),\n");
     printf("                            e.g. 1250304 for 4K Class 300 or 1999872 for 4K Class 480\n");
     printf("    --primary-package       Set the header metadata set primary package property to the top-level file source package\n");
