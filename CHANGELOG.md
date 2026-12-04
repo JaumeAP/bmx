@@ -19,6 +19,9 @@
 * The OP-1A system item (`--system-item`) carries the Body UMID in its Package Metadata Set (SMPTE RDD 32 5.3.4): the material package UMID as an extended UMID with a zero Source Pack, CP tag `0x83`; the ARD ZDF HDF and XDF profiles keep the empty set
 * OP-1A files written with `--aes-3` carry Channel Status Mode `1` (MINIMUM) and Fixed Channel Status Data (byte 0 `0x85`) on PCM AES3 descriptors, as RDD 9 files do (SMPTE RDD 32 Annex B)
 * The Dolby E delivery script's `uhd` profile uses `-t op1a --aes-3 --kag-size-512 --system-item` (SMPTE RDD 32 structure)
+* The Dolby E delivery script has an `op1a-hd` profile (XDCAM HD422 in OP-1A without the RDD 9 track limit) and an `xavc-hd` profile (XAVC HD Intra class 100 in OP-1A with BT.709 colour labels, `-g` required, 10 audio tracks, 25 or 50 fps)
+* The Dolby E delivery script takes `-R` for the RTVE MXF settings: BT.709 colour labels for the HD profiles, BT.2020 primaries and HLG transfer for `uhd`, and a 24-bit WAVE
+* The Dolby E delivery script reads the WAVE header and refuses a file that is not 48 kHz
 * The Dolby E delivery script takes `-g SIZE` with the `uhd` profile to write XAVC Intra CBG (`raw2bmx --xavc-intra-cbg SIZE`)
 * mxf2raw `-i` lists a sound track's `aes3_non_audio` word length and `sound_coding` label when its descriptor has them; the MXF reader exposes the label as `MXFSoundTrackInfo::sound_coding`
 * Added raw2bmx `--opatom` to write an SMPTE ST 390 OP-Atom file with `-t op1a`: one clip-wrapped sound track, the OP-Atom label, the header metadata and the CBE index table in the header partition, the essence in one body partition, the index table repeated in the footer partition and the primary package set (ST 390 6, 8.2.4, 9.1); `OP1AFile` gains `OP1A_OP_ATOM_FLAVOUR`. The Avid OP-Atom writer (`-t avid`) is unchanged
