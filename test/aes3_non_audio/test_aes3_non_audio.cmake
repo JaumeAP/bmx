@@ -348,6 +348,39 @@ elseif(AES3_TEST STREQUAL "delivery_audio")
         endif()
     endforeach()
 
+elseif(AES3_TEST STREQUAL "delivery_ed2")
+    # The delivery script's ed2 profile: a 4-channel WAVE becomes two OP-Atom files, one per AES3 pair, each with the
+    # OP-Atom label (ST 390), no picture and the Dolby E Sound Essence Coding.
+    set(script "${TEST_SOURCE_DIR}/../../meta/dolby_e_delivery/dolby_e_delivery.sh")
+    set(label "060e2b34040101010402020203021c00")
+    run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}.wav
+        -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio
+    )
+    file(REMOVE ${prefix}_ed2_AES1.mxf ${prefix}_ed2_AES2.mxf)
+    run_command(sh ${script} ed2 -r ${RAW2BMX} -o ${prefix}_ed2.mxf -a ${prefix}.wav -b 24)
+    foreach(pair 1 2)
+        expect_count(${prefix}_ed2_AES${pair}.mxf "060e2b34040101020d01020110000000" 4
+            "OP-Atom labels (preface; header, essence and footer partition packs)")
+        expect_count(${prefix}_ed2_AES${pair}.mxf "060e2b34010201010d01030115" 0 "picture elements")
+        expect_count(${prefix}_ed2_AES${pair}.mxf "3d060010${label}" 1 "Sound Essence Coding")
+    endforeach()
+
+    # Options that do not apply, a wrong channel count and an output name without .mxf are refused.
+    foreach(case
+            "-o;${prefix}_refused.mxf;-a;${prefix}.wav;-b;24;-f;25|ed2 takes no"
+            "-o;${prefix}_refused.mxf;-a;${prefix}.wav;-b;24;-t;01:00:00:00|ed2 takes no"
+            "-o;${prefix}_refused.mxf;-a;${prefix}.wav|ed2 needs -b"
+            "-o;${prefix}_refused;-a;${prefix}.wav;-b;24|ed2 output must end in .mxf"
+            "-o;${prefix}_refused.mxf;-a;${prefix}.wav;-b;24;-c;2|ed2 takes a 4-channel WAVE")
+        string(REPLACE "|" ";" parts "${case}")
+        list(POP_BACK parts expected)
+        execute_process(COMMAND sh ${script} ed2 -n -r ${RAW2BMX} ${parts}
+            OUTPUT_QUIET ERROR_VARIABLE err RESULT_VARIABLE ret)
+        if(ret EQUAL 0 OR NOT err MATCHES "${expected}")
+            message(FATAL_ERROR "ed2 ${parts} was not refused with '${expected}' (${ret}): ${err}")
+        endif()
+    endforeach()
+
 else()
     message(FATAL_ERROR "unknown test ${AES3_TEST}")
 endif()
