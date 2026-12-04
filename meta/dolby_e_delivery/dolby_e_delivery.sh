@@ -5,18 +5,25 @@
 #
 #   hd   raw2bmx -t rdd9 (RDD 9, XDCAM HD422 in MXF OP1a) with MPEG-2 422P@HL 1080i video; RDD 9 takes 2, 4 or 8
 #        audio tracks.
+#   op1a-hd  raw2bmx -t op1a with MPEG-2 422P@HL 1080i video (XDCAM HD422 in MXF OP1a, not RDD 9): any number of
+#        audio tracks, e.g. the 12 of the BSkyB tape layout.
 #   uhd  raw2bmx -t op1a --aes-3 --kag-size-512 --system-item with AVC High 4:2:2 Intra video (the XAVC Intra
 #        class; SMPTE RDD 32 structure). -g SIZE makes it XAVC Intra CBG (--xavc-intra-cbg SIZE).
+#   xavc-hd  raw2bmx -t op1a with AVC High 4:2:2 Intra 1920x1080 video (XAVC HD Intra class 100) in OP1a. -g SIZE
+#        is required: the coded frame size of the CBG operating point is not given in this repository.
 #
 # See docs/dolby_e_delivery.md.
 set -eu
 
 usage() {
     cat <<'EOF'
-usage: dolby_e_delivery.sh hd|uhd -o OUTPUT.mxf -v VIDEO -a AUDIO.wav -f RATE [options]
+usage: dolby_e_delivery.sh hd|op1a-hd|uhd|xavc-hd -o OUTPUT.mxf -v VIDEO -a AUDIO.wav -f RATE [options]
 
-  hd|uhd              hd: raw2bmx -t rdd9 with --mpeg2lg_422p_hl_1080i video (2, 4 or 8 audio tracks)
+  hd|op1a-hd|uhd|xavc-hd
+                      hd: raw2bmx -t rdd9 with --mpeg2lg_422p_hl_1080i video (2, 4 or 8 audio tracks)
+                      op1a-hd: raw2bmx -t op1a with --mpeg2lg_422p_hl_1080i video (any number of audio tracks)
                       uhd: raw2bmx -t op1a --aes-3 --kag-size-512 --system-item with --avc_high_422_intra video
+                      xavc-hd: raw2bmx -t op1a with --avc_high_422_intra 1920x1080 video and -g (required)
   -o OUTPUT.mxf       output file (must not exist)
   -v VIDEO            raw video elementary stream for the profile
   -a AUDIO.wav        24-bit 48 kHz WAVE; channel N becomes track N
@@ -28,16 +35,17 @@ usage: dolby_e_delivery.sh hd|uhd -o OUTPUT.mxf -v VIDEO -a AUDIO.wav -f RATE [o
   -e RATE             frame rate of the data in the marked tracks (e.g. a Dolby E carrier); checked against -f:
                       the video must run at the same rate, or at twice it for 50, 59.94 or 60 video only (e.g. 25 in
                       25 or 50p, 30000/1001 in 29.97 or 59.94p, 24 in 24p). Without -e nothing is checked
-  -g SIZE             uhd only: XAVC Intra CBG (raw2bmx --xavc-intra-cbg, SMPTE RDD 32 7.3.1.1): every frame padded
-                      to SIZE bytes, the coded frame size of the operating point (RDD 32 Tables C.2, C.3), e.g.
-                      1250304 for 4K Class 300 or 1999872 for 4K Class 480. Without -g the index is VBE (Intra VBR)
+  -g SIZE             uhd and xavc-hd: XAVC Intra CBG (raw2bmx --xavc-intra-cbg, SMPTE RDD 32 7.3.1.1): every frame
+                      padded to SIZE bytes, the coded frame size of the operating point (RDD 32 Tables C.2, C.3 for
+                      uhd, e.g. 1250304 for 4K Class 300 or 1999872 for 4K Class 480). Required for xavc-hd, which
+                      has no size in this repository. Without -g the index is VBE (Intra VBR)
   -t TIMECODE         start timecode hh:mm:ss:ff (default 00:00:00:00)
   -c CHANNELS         channel count of AUDIO.wav when its header cannot be read
   -r RAW2BMX          raw2bmx binary (default: raw2bmx on PATH)
   -n                  print the raw2bmx command instead of running it
   -R                  RTVE MXF settings (RTVE technical specification of 07/07/2026, sections 1 and 2): colour
                       metadata (hd: BT.709 primaries, coding equations and transfer; uhd: BT.2020 primaries and
-                      coding equations, HLG transfer) and a 24-bit AUDIO WAVE. Timecode is 00:00:00:00 unless -t says otherwise
+                      coding equations, HLG transfer) and a 24-bit WAVE. Timecode is 00:00:00:00 unless -t says otherwise
 EOF
     exit 2
 }
@@ -73,10 +81,12 @@ profile=$1
 shift
 case ${profile} in
     hd) clip=rdd9; videoOption=--mpeg2lg_422p_hl_1080i; clipOptions= ;;
+    op1a-hd) clip=op1a; videoOption=--mpeg2lg_422p_hl_1080i; clipOptions= ;;
     # SMPTE RDD 32 (XAVC MXF): KAG 512, a CP system item and AES3 sound elements (7.1, Annex B).
     uhd) clip=op1a; videoOption=--avc_high_422_intra; clipOptions="--aes-3 --kag-size-512 --system-item" ;;
+    xavc-hd) clip=op1a; videoOption=--avc_high_422_intra; clipOptions= ;;
     -h | --help) usage ;;
-    *) fail "profile must be hd or uhd" ;;
+    *) fail "profile must be hd, op1a-hd, uhd or xavc-hd" ;;
 esac
 
 output=
@@ -120,8 +130,11 @@ if [ -n "${tracks}" ]; then
 elif [ -n "${bits}" ]; then
     fail "-b applies only with -m"
 fi
+if [ "${profile}" = xavc-hd ] && [ -z "${cbgSize}" ]; then
+    fail "xavc-hd needs -g SIZE: the XAVC HD Intra class 100 CBG frame size is not in this repository"
+fi
 if [ -n "${cbgSize}" ]; then
-    [ "${profile}" = uhd ] || fail "-g applies only to the uhd profile"
+    case ${profile} in uhd | xavc-hd) ;; *) fail "-g applies only to the uhd and xavc-hd profiles" ;; esac
     case ${cbgSize} in '' | *[!0-9]* | 0*) fail "-g takes a size in bytes, e.g. 1250304" ;; *) ;; esac
     clipOptions="${clipOptions} --xavc-intra-cbg ${cbgSize}"
 fi
@@ -157,8 +170,14 @@ if [ -n "${dataRate}" ]; then
     fi
 fi
 
+# 24-bit audio: RTVE (-R) and the broadcaster profiles op1a-hd (BSkyB) and xavc-hd (TV 2 Denmark) state it.
+need24=0
+if [ "${rtve}" -eq 1 ] || [ "${profile}" = op1a-hd ] || [ "${profile}" = xavc-hd ]; then
+    need24=1
+fi
+
 # Channel count: the fmt chunk's channel field, found by walking the chunk headers of a RIFF, RF64 or BW64 file.
-if [ -z "${channels}" ] || [ "${rtve}" -eq 1 ]; then
+if [ -z "${channels}" ] || [ "${need24}" -eq 1 ]; then
     magic=$(dd if="${audio}" bs=1 count=4 2>/dev/null)
     case ${magic} in RIFF | RF64 | BW64) ;; *) fail "${audio} is not a WAVE file" ;; esac
     size=$(wc -c <"${audio}" | tr -d ' ')
@@ -175,8 +194,8 @@ if [ -z "${channels}" ] || [ "${rtve}" -eq 1 ]; then
     done
     [ -n "${channels}" ] || fail "cannot read the channel count of ${audio}; give it with -c"
 fi
-if [ "${rtve}" -eq 1 ]; then
-    [ "${bitsPerSample}" = 24 ] || fail "-R needs a 24-bit WAVE; ${audio} has ${bitsPerSample:-no fmt chunk} bits"
+if [ "${need24}" -eq 1 ]; then
+    [ "${bitsPerSample}" = 24 ] || fail "${profile} needs a 24-bit WAVE; ${audio} has ${bitsPerSample:-no fmt chunk} bits"
 fi
 case ${channels} in '' | *[!0-9]* | 0) fail "invalid channel count: ${channels}" ;; *) ;; esac
 if [ "${profile}" = hd ]; then
@@ -215,15 +234,14 @@ while [ "${channel}" -lt "${channels}" ]; do
     channel=$((channel + 1))
 done
 
-# RTVE colour metadata with -R (RTVE 1.2, 2.1): BT.709 for HD; BT.2020 primaries and HLG transfer for UHD.
+# Colour metadata. BT.709 for xavc-hd (TV 2 Denmark 5.2) and, with -R, for hd and op1a-hd (RTVE 1.2). With -R, uhd
+# takes BT.2020 primaries and HLG transfer (RTVE 2.1). Without -R, uhd and the HD profiles write no colour metadata.
 videoColour=
-if [ "${rtve}" -eq 1 ]; then
-    if [ "${profile}" = hd ]; then
-        videoColour="--color-prim bt709 --coding-eq bt709 --transfer-ch bt709"
-    else
-        videoColour="--color-prim bt2020 --coding-eq bt2020 --transfer-ch hlg"
-    fi
-fi
+case ${profile} in
+    uhd) [ "${rtve}" -eq 0 ] || videoColour="--color-prim bt2020 --coding-eq bt2020 --transfer-ch hlg" ;;
+    xavc-hd) videoColour="--color-prim bt709 --coding-eq bt709 --transfer-ch bt709" ;;
+    *) [ "${rtve}" -eq 0 ] || videoColour="--color-prim bt709 --coding-eq bt709 --transfer-ch bt709" ;;
+esac
 
 # clipOptions and videoColour are unquoted on purpose: each holds whole options separated by spaces.
 # shellcheck disable=SC2086
