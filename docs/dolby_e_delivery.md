@@ -179,6 +179,25 @@ OP-1A and RDD 9 files. The Dolby E tracks keep the non-audio mark and the word l
 (RDD 9) or BWF (OP-1A), every extracted track equals its input sample for sample, `mxf2raw -i` reports no warning,
 and a Dolby E decoder gives the same output as from the input file.
 
+## Reading the sound back: bmxtranswrap -t wave
+
+A tool that reads WAVE only, such as a Dolby E decoder, gets the sound of an MXF file through
+`bmxtranswrap -t wave -o sound.wav input.mxf`: one WAVE channel per sound channel, in track order (a multichannel
+track gives its channels in order), at the tracks' word length. Picture and data tracks are left out. The WAVE cannot
+carry the non-audio mark, so a marked track is written as PCM with a warning; the decoder finds the pair carrying
+Dolby E in the samples. `mxf2raw -i` lists each track's index with its `aes3_non_audio` word length and
+`sound_coding` label, and `--disable-tracks`, an input option given before the file, leaves tracks out by that
+index, so only the data pair is extracted: in an RDD 9 file with the picture as track 0, PCM as tracks 1-2 and the
+marked pair as 3-4, `bmxtranswrap -t wave -o pair.wav --disable-tracks 1,2 input.mxf` writes a two-channel WAVE of
+tracks 3 and 4.
+
+Checked: every WAVE channel equals its track's samples byte for byte for frame-wrapped OP-1A mono tracks at 16 and 24
+bits, a four-channel track, clip-wrapped OP-1A, an RDD 9 file with MPEG-2 video and two marked tracks, and
+single-track OP-Atom files (SMPTE ST 390, as `raw2bmx --opatom` writes and the Dolby E encoder's own writer), where a
+Dolby E pair's channels equal the WAVE carrier they were wrapped from.
+
+The WAVE is a complete copy of the sound; a tool that must not stage it reads the MXF file in place.
+
 ## Checks
 
 * `mxf2raw -i out.mxf` lists each track's `track_number`: `0x1610 03 nn` for AES3 elements, `0x1610 01 nn` for BWF
