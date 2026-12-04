@@ -215,13 +215,13 @@ masters delivered to RTVE. The `hd` and `uhd` profiles of the delivery script co
 | RTVE rule | Section | Status in bmx |
 |---|---|---|
 | HD master: OP1a, XDCAM HD422 at 50 Mbps, 1920x1080, 25 fps interlaced, 4:2:2, 8 bits | 1.1, 1.2 | `hd` profile (RDD 9, `mpeg2lg_422p_hl_1080i`); the spec's bit rate is not checked by the script |
-| Audio: PCM 24 bits, 48 kHz | 1.3, 2.3 | Not checked: bmx does not read the sample size of the input WAVE |
+| Audio: PCM 24 bits, 48 kHz | 1.3, 2.3 | Checked by the script from the WAVE header: 48 kHz for every profile, 24 bits with `-R` |
 | Dolby E frames at 20 bits | 1.3, 2.3 | `-b 20` |
 | Dolby E at the video frame rate, no delay | 1.3, 2.3 | Supported: data rate equal to the video rate (1:1) |
 | Loudness -23 LUFS ±1 LU, true peak 1 dBTP, measured per EBU R128 and EBU Tech 3341 | 1.3, 2.3 | Not checked: bmx does not measure loudness |
 | Dolby E metadata: dynamic range profile for RF, downmix Lo/Ro, Surround Phase Shift Disabled, LFE present | 1.3, 2.3 | Not written or checked: bmx does not set Dolby E metadata; the caller's encoder does |
-| HD colorimetry: ITU-R BT.709 colour space | 1.2, 12.1.1 | Not written or checked: bmx does not set colour metadata |
-| UHD colorimetry and HDR: ITU-R BT.2020 colour space, ITU-R BT.2100 HLG, HLG curve per BBC White Paper 309, exposure levels per ITU-R BT.2390-8 and BT.2408 | 2.1, 12.1.2 | Not written or checked: bmx does not set colour or HDR metadata; the video input must already meet these |
+| HD colorimetry: ITU-R BT.709 colour space | 1.2, 12.1.1 | Written with `-R`: the script passes BT.709 primaries, coding equations and transfer to `raw2bmx`. The command line is checked; the colour fields are not read back from the file (`mxf2raw --info` does not print them). The picture itself is not checked |
+| UHD colorimetry and HDR: ITU-R BT.2020 colour space, ITU-R BT.2100 HLG, HLG curve per BBC White Paper 309, exposure levels per ITU-R BT.2390-8 and BT.2408 | 2.1, 12.1.2 | With `-R` on `uhd` the script passes BT.2020 primaries and coding equations and the HLG transfer to `raw2bmx`. The HLG curve, the exposure levels and the picture itself are not checked; the video input must already meet them |
 | Black of 2 s before the first image when the sound is Dolby E 5.1 | 1.1 | Not added: the video input must carry it |
 | Timecode starts at 00:00:00:00 | 1.1, 2.1 | Default of the script (`-t`) |
 | UHD: 3840x2160, 50 fps, BT.2020, HLG, at least 10 bits | 2.1 | `uhd` profile (AVC High 4:2:2 Intra); the video input must already meet these values |
@@ -246,11 +246,11 @@ Items outside bmx: subtitles (EBU-STL), audio description (BWF), promotional and
 | EBU Tech 3250 Specification of the digital audio interface (AES/EBU) | channel status byte 0 and byte 2 coding; Appendix 1 CRCC with worked examples (the AES3 text itself is not freely available) |
 | SMPTE ST 12-1:2014 Time and Control Code | start timecode; drop-frame counting at 29.97 only (5.2.2, 6.2) |
 | SMPTE 274M (cited in RTVE §1.2, §12.1.1) 1920x1080 HD video | Referenced by RTVE for the HD master picture format; bmx does not check it |
-| ITU-R BT.709 (cited as "ITU-709" in RTVE §1.2, §12.1.1) | HD colour space; referenced by RTVE, not written or checked by bmx |
-| ITU-R BT.2020 (cited as "ITU-2020" in RTVE §2.1, §12.1.2) | UHD colour space; referenced by RTVE, not written or checked by bmx |
-| ITU-R BT.2100 | HDR colour and HLG reference for UHD; referenced by RTVE §2.1, not written or checked by bmx |
+| ITU-R BT.709 (cited as "ITU-709" in RTVE §1.2, §12.1.1) | HD colour space; the delivery script writes its labels with `-R` (and always for `xavc-hd`); the picture is not checked |
+| ITU-R BT.2020 (cited as "ITU-2020" in RTVE §2.1, §12.1.2) | UHD colour space; the delivery script writes its primaries and coding equations with `-R` on `uhd`; the picture is not checked |
+| ITU-R BT.2100 | HDR colour and HLG reference for UHD; referenced by RTVE §2.1; the HLG transfer label is written with `-R` on `uhd`, the rest is not checked |
 | ITU-R BT.2390-8 and ITU-R BT.2408 | HDR exposure levels for production; referenced by RTVE §2.1, not checked by bmx |
-| BBC White Paper 309 | HLG transfer curve for UHD delivery; referenced by RTVE §2.1, not written or checked by bmx |
+| BBC White Paper 309 | HLG transfer curve for UHD delivery; referenced by RTVE §2.1; the HLG transfer label is written with `-R` on `uhd`, the curve is not checked |
 | EBU R128 and EBU Tech 3341 | Loudness measurement (-23 LUFS, 1 dBTP); referenced by RTVE §1.3, §2.3, not measured by bmx |
 | EBU TECH 3264 | EBU-STL subtitle file format; referenced by RTVE §22, outside bmx |
 | UNE 153010 | Subtitling norm; referenced by RTVE §22, outside bmx |
