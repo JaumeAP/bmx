@@ -23,7 +23,8 @@ usage: dolby_e_delivery.sh hd|op1a-hd|uhd|xavc-hd -o OUTPUT.mxf -v VIDEO -a AUDI
                       hd: raw2bmx -t rdd9 with --mpeg2lg_422p_hl_1080i video (2, 4 or 8 audio tracks)
                       op1a-hd: raw2bmx -t op1a with --mpeg2lg_422p_hl_1080i video (any number of audio tracks)
                       uhd: raw2bmx -t op1a --aes-3 --kag-size-512 --system-item with --avc_high_422_intra video
-                      xavc-hd: raw2bmx -t op1a with --avc_high_422_intra 1920x1080 video and -g (required)
+                      xavc-hd: raw2bmx -t op1a with --avc_high_422_intra 1920x1080 video and -g (required);
+                      10 audio tracks, 25 or 50 fps
   -o OUTPUT.mxf       output file (must not exist)
   -v VIDEO            raw video elementary stream for the profile
   -a AUDIO.wav        24-bit 48 kHz WAVE; channel N becomes track N
@@ -176,30 +177,37 @@ if [ "${rtve}" -eq 1 ] || [ "${profile}" = op1a-hd ] || [ "${profile}" = xavc-hd
     need24=1
 fi
 
-# Channel count: the fmt chunk's channel field, found by walking the chunk headers of a RIFF, RF64 or BW64 file.
-if [ -z "${channels}" ] || [ "${need24}" -eq 1 ]; then
-    magic=$(dd if="${audio}" bs=1 count=4 2>/dev/null)
-    case ${magic} in RIFF | RF64 | BW64) ;; *) fail "${audio} is not a WAVE file" ;; esac
-    size=$(wc -c <"${audio}" | tr -d ' ')
-    at=12
-    while [ $((at + 8)) -le "${size}" ]; do
-        name=$(dd if="${audio}" bs=1 skip="${at}" count=4 2>/dev/null)
-        length=$(od -An -tu4 -j$((at + 4)) -N4 "${audio}" | tr -d ' ')
-        if [ "${name}" = "fmt " ]; then
-            [ -n "${channels}" ] || channels=$(od -An -tu2 -j$((at + 10)) -N2 "${audio}" | tr -d ' ')
-            bitsPerSample=$(od -An -tu2 -j$((at + 22)) -N2 "${audio}" | tr -d ' ')
-            break
-        fi
-        at=$((at + 8 + length + length % 2))
-    done
-    [ -n "${channels}" ] || fail "cannot read the channel count of ${audio}; give it with -c"
-fi
+# WAVE header, found by walking the chunk headers of a RIFF, RF64 or BW64 file: the fmt chunk gives the channel count
+# (unless -c), the sample rate and the word length. Every profile takes 48 kHz audio (AES3 channel status 0x85 is 48 kHz).
+magic=$(dd if="${audio}" bs=1 count=4 2>/dev/null)
+case ${magic} in RIFF | RF64 | BW64) ;; *) fail "${audio} is not a WAVE file" ;; esac
+size=$(wc -c <"${audio}" | tr -d ' ')
+at=12
+sampleRate=
+while [ $((at + 8)) -le "${size}" ]; do
+    name=$(dd if="${audio}" bs=1 skip="${at}" count=4 2>/dev/null)
+    length=$(od -An -tu4 -j$((at + 4)) -N4 "${audio}" | tr -d ' ')
+    if [ "${name}" = "fmt " ]; then
+        [ -n "${channels}" ] || channels=$(od -An -tu2 -j$((at + 10)) -N2 "${audio}" | tr -d ' ')
+        sampleRate=$(od -An -tu4 -j$((at + 12)) -N4 "${audio}" | tr -d ' ')
+        bitsPerSample=$(od -An -tu2 -j$((at + 22)) -N2 "${audio}" | tr -d ' ')
+        break
+    fi
+    at=$((at + 8 + length + length % 2))
+done
+[ -n "${channels}" ] || fail "cannot read the channel count of ${audio}; give it with -c"
+[ "${sampleRate}" = 48000 ] || fail "${audio} must be 48 kHz; it is ${sampleRate:-unknown} Hz"
 if [ "${need24}" -eq 1 ]; then
     [ "${bitsPerSample}" = 24 ] || fail "${profile} needs a 24-bit WAVE; ${audio} has ${bitsPerSample:-no fmt chunk} bits"
 fi
 case ${channels} in '' | *[!0-9]* | 0) fail "invalid channel count: ${channels}" ;; *) ;; esac
 if [ "${profile}" = hd ]; then
     case ${channels} in 2 | 4 | 8) ;; *) fail "RDD 9 takes 2, 4 or 8 audio tracks, not ${channels}" ;; esac
+fi
+# TV 2 Denmark 5.2: 10 tracks (stereo, 5.1 or silence, M&E or silence), 50 fps preferred, 25 possible.
+if [ "${profile}" = xavc-hd ]; then
+    [ "${channels}" -eq 10 ] || fail "xavc-hd takes 10 audio tracks (TV 2 Denmark 5.2), not ${channels}"
+    case ${rate} in 25/1 | 50/1) ;; *) fail "xavc-hd runs at 25 or 50 fps (TV 2 Denmark 5.2), not ${rate}" ;; esac
 fi
 
 # The marked tracks: each must exist and appear once.
