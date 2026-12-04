@@ -6,7 +6,7 @@
 #   hd   raw2bmx -t rdd9 (RDD 9, XDCAM HD422 in MXF OP1a) with MPEG-2 422P@HL 1080i video; RDD 9 takes 2, 4 or 8
 #        audio tracks.
 #   uhd  raw2bmx -t op1a --aes-3 --kag-size-512 --system-item with AVC High 4:2:2 Intra video (the XAVC Intra
-#        class; SMPTE RDD 32 structure).
+#        class; SMPTE RDD 32 structure). -g SIZE makes it XAVC Intra CBG (--xavc-intra-cbg SIZE).
 #
 # See docs/dolby_e_delivery.md.
 set -eu
@@ -28,6 +28,9 @@ usage: dolby_e_delivery.sh hd|uhd -o OUTPUT.mxf -v VIDEO -a AUDIO.wav -f RATE [o
   -e RATE             frame rate of the data in the marked tracks (e.g. a Dolby E carrier); checked against -f:
                       the video must run at the same rate, or at twice it for 50, 59.94 or 60 video only (e.g. 25 in
                       25 or 50p, 30000/1001 in 29.97 or 59.94p, 24 in 24p). Without -e nothing is checked
+  -g SIZE             uhd only: XAVC Intra CBG (raw2bmx --xavc-intra-cbg, SMPTE RDD 32 7.3.1.1): every frame padded
+                      to SIZE bytes, the coded frame size of the operating point (RDD 32 Tables C.2, C.3), e.g.
+                      1250304 for 4K Class 300 or 1999872 for 4K Class 480. Without -g the index is VBE (Intra VBR)
   -t TIMECODE         start timecode hh:mm:ss:ff (default 00:00:00:00)
   -c CHANNELS         channel count of AUDIO.wav when its header cannot be read
   -r RAW2BMX          raw2bmx binary (default: raw2bmx on PATH)
@@ -79,11 +82,12 @@ rate=
 tracks=
 bits=
 dataRate=
+cbgSize=
 timecode=00:00:00:00
 channels=
 raw2bmx=raw2bmx
 dryRun=0
-while getopts o:v:a:f:m:b:e:t:c:r:nh option; do
+while getopts o:v:a:f:m:b:e:g:t:c:r:nh option; do
     case $option in
         o) output=$OPTARG ;;
         v) video=$OPTARG ;;
@@ -92,6 +96,7 @@ while getopts o:v:a:f:m:b:e:t:c:r:nh option; do
         m) tracks=$OPTARG ;;
         b) bits=$OPTARG ;;
         e) dataRate=$OPTARG ;;
+        g) cbgSize=$OPTARG ;;
         t) timecode=$OPTARG ;;
         c) channels=$OPTARG ;;
         r) raw2bmx=$OPTARG ;;
@@ -107,6 +112,11 @@ if [ -n "$tracks" ]; then
     case $bits in 16 | 20 | 24) ;; *) fail "-m needs -b 16, 20 or 24" ;; esac
 elif [ -n "$bits" ]; then
     fail "-b applies only with -m"
+fi
+if [ -n "$cbgSize" ]; then
+    [ "$profile" = uhd ] || fail "-g applies only to the uhd profile"
+    case $cbgSize in '' | *[!0-9]* | 0*) fail "-g takes a size in bytes, e.g. 1250304" ;; esac
+    clipOptions="$clipOptions --xavc-intra-cbg $cbgSize"
 fi
 
 # The video rate, passed to raw2bmx as num/den; the data rate must equal it or be half of it.

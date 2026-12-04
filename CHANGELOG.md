@@ -19,6 +19,7 @@
 * The OP-1A system item (`--system-item`) carries the Body UMID in its Package Metadata Set (SMPTE RDD 32 5.3.4): the material package UMID as an extended UMID with a zero Source Pack, CP tag `0x83`; the ARD ZDF HDF and XDF profiles keep the empty set
 * OP-1A files written with `--aes-3` carry Channel Status Mode `1` (MINIMUM) and Fixed Channel Status Data (byte 0 `0x85`) on PCM AES3 descriptors, as RDD 9 files do (SMPTE RDD 32 Annex B)
 * The Dolby E delivery script's `uhd` profile uses `-t op1a --aes-3 --kag-size-512 --system-item` (SMPTE RDD 32 structure)
+* The Dolby E delivery script takes `-g SIZE` with the `uhd` profile to write XAVC Intra CBG (`raw2bmx --xavc-intra-cbg SIZE`)
 * mxf2raw `-i` lists a sound track's `aes3_non_audio` word length and `sound_coding` label when its descriptor has them; the MXF reader exposes the label as `MXFSoundTrackInfo::sound_coding`
 
 ### Bug fixes
