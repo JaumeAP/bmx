@@ -30,11 +30,13 @@
 * The Dolby E delivery script takes an `ed2` profile (Dolby Atmos over Dolby E): a 4-channel WAVE holding the AES1 and AES2 pairs becomes two OP-Atom files, `<name>_AES1.mxf` and `<name>_AES2.mxf`, each one 2-channel AES3 non-audio track with the Dolby E sound coding label (`raw2bmx -t op1a --opatom`). It wraps an already-encoded carrier; the ED2 payload is not public
 * The Dolby E delivery script takes the profiles `ard-hdf` (ARD_ZDF_HDF01a/b: RDD 9 with `--ard-zdf-hdf`, MPEG-2 1080i/25, 8 or 16 tracks, BT.709) and `ard-xdf` (ARD_ZDF_XDF01: OP-1A with `--ard-zdf-xdf`, AVC High 4:2:2 1080p50, 16 PCM tracks; the XDF01 document was not available)
 * The Dolby E delivery script takes an `as11-dpp` profile (AMWA AS-11 UK DPP HD: `as11op1a`, AVC-Intra Class 100 1080i/25, 4 or 16 PCM tracks, with the AS-11 Core, UK DPP and segmentation files given as `-A`, `-U` and `-S`)
+* The Dolby E delivery script takes the profiles `rtve-hd` (RTVE technical specification of 07/07/2026, section 1: RDD 9 at 25 fps, exactly 8 tracks, 24 bits, BT.709, Dolby E at 20 bits in whole AES pairs among tracks 3-8) and `rtve-uhd` (section 2: the `uhd` structure at 50 fps, exactly 16 tracks with the Dolby Atmos 5.1.4 bed as PCM on 5-14, 24 bits, BT.2020 and HLG, Dolby E at 20 bits on tracks 3-4 only)
 * With `--ard-zdf-hdf`, AES3 non-audio tracks get the Dolby E channel status of ARD_ZDF_HDF01a v1.1: Channel Status Mode 2 STANDARD with one entry, `83 00 04` and CRCC `0x39`, for any word length; and `--sound-coding` is written in RDD 9 files with that profile, which lists the Dolby E label
 
 ### Bug fixes
 
 * Fixed links to SMPTE standards (https://github.com/ebu/bmx/pull/33)
+* The Dolby E delivery script refuses a data frame rate (`-e`) above 30: Dolby E has none (SMPTE RDD 33 Table 2). It used to accept `-e 50` with 50 fps video
 * Removed broken link to AVID OPAtom documentation
  
 ## v1.7

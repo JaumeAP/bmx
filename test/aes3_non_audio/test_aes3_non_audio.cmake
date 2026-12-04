@@ -370,7 +370,7 @@ elseif(AES3_TEST STREQUAL "delivery_audio")
             "audio;-v;${prefix}_audio;-m;3-4;-b;20|-v does not apply"
             "audio;-R|-R applies only"
             "audio;-s;urn:smpte:ul:060e2b34.04010101.04020202.03021c00|-s applies only with -m"
-            "audio;-m;3-4;-b;20;-e;50|the audio profile needs the same rate"
+            "audio;-m;3-4;-b;20;-e;24|the audio profile needs the same rate"
             "hd;-v;${prefix}_audio;-m;3-4;-b;20;-s;urn:smpte:ul:060e2b34.04010101.04020202.03021c00|-s applies only to the audio profile")
         string(REPLACE "|" ";" parts "${case}")
         list(POP_BACK parts expected)
@@ -483,6 +483,81 @@ elseif(AES3_TEST STREQUAL "delivery_as11")
     if(ret EQUAL 0 OR NOT err MATCHES "-A, -U and -S apply only to as11-dpp")
         message(FATAL_ERROR "hd with -A was not refused (${ret}): ${err}")
     endif()
+
+elseif(AES3_TEST STREQUAL "delivery_rtve")
+    # The delivery script's RTVE profiles (RTVE technical specification of 07/07/2026). rtve-hd: RDD 9 at 25 fps with
+    # 8 tracks, the castilian layout (Dolby E on 5-8) and the co-official one (Dolby E on 3-8), BT.709. rtve-uhd: the
+    # RDD 32 structure at 50 fps with 16 tracks (5-14 the Dolby Atmos 5.1.4 bed in PCM) and Dolby E on 3-4 at 25,
+    # BT.2020 and HLG. Then the refusals, and the Dolby E rate limit of every profile.
+    set(script "${TEST_SOURCE_DIR}/../../meta/dolby_e_delivery/dolby_e_delivery.sh")
+    status_pattern(20 status20)
+    run_command(${CREATE_TEST_ESSENCE} -t 14 -d 24 ${prefix}_hd_video)
+    run_command(${CREATE_TEST_ESSENCE} -t 8 -d 48 ${prefix}_uhd_video)
+    set(pcm4)
+    foreach(channel RANGE 1 4)
+        list(APPEND pcm4 -q 24 --pcm ${prefix}_audio)
+    endforeach()
+    run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}_4.wav ${pcm4})
+    run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}_8.wav ${pcm4} ${pcm4})
+    run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}_16.wav ${pcm4} ${pcm4} ${pcm4} ${pcm4})
+    run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}_8_16bit.wav
+        -q 16 --pcm ${prefix}_audio -q 16 --pcm ${prefix}_audio -q 16 --pcm ${prefix}_audio -q 16 --pcm ${prefix}_audio
+        -q 16 --pcm ${prefix}_audio -q 16 --pcm ${prefix}_audio -q 16 --pcm ${prefix}_audio -q 16 --pcm ${prefix}_audio)
+    set(hd -v ${prefix}_hd_video -a ${prefix}_8.wav -f 25)
+    set(uhd -v ${prefix}_uhd_video -a ${prefix}_16.wav -f 50)
+
+    file(REMOVE ${prefix}_hd_castilian.mxf ${prefix}_hd_co_official.mxf ${prefix}_uhd.mxf)
+    run_command(sh ${script} rtve-hd -r ${RAW2BMX} -o ${prefix}_hd_castilian.mxf ${hd} -m 5-8 -b 20)
+    expect_count(${prefix}_hd_castilian.mxf "${status20}" 4 "rtve-hd castilian Dolby E channel status")
+    run_command(sh ${script} rtve-hd -r ${RAW2BMX} -o ${prefix}_hd_co_official.mxf ${hd} -m 3-8 -b 20)
+    expect_count(${prefix}_hd_co_official.mxf "${status20}" 6 "rtve-hd co-official Dolby E channel status")
+    run_command(sh ${script} rtve-uhd -r ${RAW2BMX} -o ${prefix}_uhd.mxf ${uhd} -m 3-4 -b 20 -e 25)
+    expect_count(${prefix}_uhd.mxf "${status20}" 2 "rtve-uhd Dolby E channel status")
+    execute_process(COMMAND ${MXF2RAW} --info ${prefix}_uhd.mxf
+        OUTPUT_VARIABLE info ERROR_VARIABLE info_err RESULT_VARIABLE ret)
+    string(REGEX MATCHALL "essence_type *: WAVE_PCM" sounds "${info}")
+    list(LENGTH sounds sound_count)
+    if(NOT ret EQUAL 0 OR NOT info MATCHES "essence_type *: AVC_High_422_Intra" OR NOT sound_count EQUAL 16)
+        message(FATAL_ERROR "rtve-uhd output (${ret}, ${sound_count} sound tracks): ${info}${info_err}")
+    endif()
+
+    foreach(case
+            "rtve-hd;${hd}|-t rdd9 -f 25/1 [^\n]*--color-prim bt709 --coding-eq bt709 --transfer-ch bt709 --mpeg2lg_422p_hl_1080i "
+            "rtve-uhd;${uhd}|-t op1a --aes-3 --kag-size-512 --system-item -f 50/1 [^\n]*--color-prim bt2020 --coding-eq bt2020 --transfer-ch hlg --avc_high_422_intra ")
+        string(REPLACE "|" ";" parts "${case}")
+        list(GET parts -1 expected)
+        list(REMOVE_AT parts -1)
+        execute_process(COMMAND sh ${script} ${parts} -n -r ${RAW2BMX} -o ${prefix}_dry.mxf
+            OUTPUT_VARIABLE dry ERROR_VARIABLE err RESULT_VARIABLE ret)
+        if(NOT ret EQUAL 0 OR NOT dry MATCHES "${expected}")
+            message(FATAL_ERROR "dry run (${ret}): ${parts}: ${dry}${err}")
+        endif()
+    endforeach()
+
+    foreach(case
+            "rtve-hd;-v;${prefix}_hd_video;-a;${prefix}_4.wav;-f;25|rtve-hd takes 8 audio tracks"
+            "rtve-hd;-v;${prefix}_hd_video;-a;${prefix}_8_16bit.wav;-f;25|rtve-hd needs a 24-bit WAVE"
+            "rtve-hd;-v;${prefix}_hd_video;-a;${prefix}_8.wav;-f;30000/1001|rtve-hd runs at 25 fps"
+            "rtve-hd;${hd};-m;1-2;-b;20|Dolby E goes only on tracks 3-8"
+            "rtve-hd;${hd};-m;5;-b;20|mark whole AES pairs"
+            "rtve-hd;${hd};-m;4-5;-b;20|mark whole AES pairs"
+            "rtve-hd;${hd};-m;5-8;-b;24|Dolby E is 20 bits"
+            "rtve-hd;${hd};-R|applies the RTVE settings itself"
+            "rtve-uhd;-v;${prefix}_uhd_video;-a;${prefix}_8.wav;-f;50|rtve-uhd takes 16 audio tracks"
+            "rtve-uhd;-v;${prefix}_uhd_video;-a;${prefix}_16.wav;-f;25|rtve-uhd runs at 50 fps"
+            "rtve-uhd;${uhd};-m;5-6;-b;20|Dolby E goes only on tracks 3-4"
+            "rtve-uhd;${uhd};-m;3-4;-b;20;-e;50|Dolby E has no frame rate above 30"
+            "uhd;${uhd};-m;3-4;-b;20;-e;50|Dolby E has no frame rate above 30"
+            "audio;-a;${prefix}_16.wav;-f;60;-m;3-4;-b;20;-e;60|Dolby E has no frame rate above 30")
+        string(REPLACE "|" ";" parts "${case}")
+        list(GET parts -1 message_text)
+        list(REMOVE_AT parts -1)
+        execute_process(COMMAND sh ${script} ${parts} -n -r ${RAW2BMX} -o ${prefix}_refused.mxf
+            OUTPUT_QUIET ERROR_VARIABLE err RESULT_VARIABLE ret)
+        if(ret EQUAL 0 OR NOT err MATCHES "${message_text}")
+            message(FATAL_ERROR "not refused as expected (${ret}): ${parts}: ${err}")
+        endif()
+    endforeach()
 
 elseif(AES3_TEST STREQUAL "delivery_ed2")
     # The delivery script's ed2 profile: a 4-channel WAVE becomes two OP-Atom files, one per AES3 pair, each with the
