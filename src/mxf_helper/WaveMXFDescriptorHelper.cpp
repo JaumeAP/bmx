@@ -253,8 +253,11 @@ void WaveMXFDescriptorHelper::UpdateFileDescriptor()
         aes3_descriptor->appendChannelStatusMode(2); // STANDARD mode
         aes3_descriptor->appendFixedChannelStatusData(fixed_channel_status_data);
     } else if ((mFlavour & MXFDESC_RDD9_FLAVOUR) ||
-        (mFlavour & MXFDESC_ARD_ZDF_XDF_PROFILE_FLAVOUR)) {
-        // Professional use, linear PCM, no emphasis, 48KHz sampling
+        (mFlavour & MXFDESC_ARD_ZDF_XDF_PROFILE_FLAVOUR) ||
+        mUseAES3AudioDescriptor) {
+        // Professional use, linear PCM, no emphasis, 48KHz sampling.
+        // An AES3 descriptor always gets the channel status: RDD 9 Table B.1 and RDD 32 Annex B require the
+        // Channel Status Mode and Fixed Channel Status Data items.
         static const mxfAES3FixedData fixed_channel_status_data =
         {
             {

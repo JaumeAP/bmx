@@ -202,6 +202,27 @@ elseif(AES3_TEST STREQUAL "sound_coding")
         message(FATAL_ERROR "mxf2raw lists ${num_any_codings} sound_coding items (${num_codings} Dolby E), 1 expected:\n${info}")
     endif()
 
+elseif(AES3_TEST STREQUAL "raw2bmx_op1a_rdd32")
+    # The SMPTE RDD 32 (XAVC MXF) structure the delivery script's uhd profile asks for: KAG 512 (7.1), one CP system
+    # item per content package and AES3 sound elements only, each AES3 descriptor with Channel Status Mode and Fixed
+    # Channel Status Data (Annex B): MINIMUM 0x85 for PCM, FIXED 0x83 for the marked track.
+    run_command(${CREATE_TEST_ESSENCE} -t 8 -d 24 ${prefix}_video)
+    run_command(${RAW2BMX} --regtest -t op1a --aes-3 --kag-size-512 --system-item -f 25 -o ${prefix}.mxf
+        --avci100_1080p ${prefix}_video
+        -q 24 --pcm ${prefix}_audio
+        -q 24 --aes3-non-audio 20 --pcm ${prefix}_audio
+    )
+    expect_count(${prefix}.mxf "0d0102010102040083[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]0001000300000200" 1
+        "closed complete header partition with KAG 512")
+    expect_count(${prefix}.mxf "060e2b34020501010d01030104010100" 24 "CP system items")
+    expect_count(${prefix}.mxf "060e2b34010201010d01030116[0-9a-f][0-9a-f]03[0-9a-f][0-9a-f]" 48 "AES3 sound elements")
+    expect_count(${prefix}.mxf "060e2b34010201010d01030116[0-9a-f][0-9a-f]01[0-9a-f][0-9a-f]" 0 "BWF sound elements")
+    expect_count(${prefix}.mxf "000000010000000101" 1 "MINIMUM channel status mode of the PCM track")
+    expect_count(${prefix}.mxf "000000010000001885" 1 "PCM channel status byte 0 0x85")
+    status_pattern(20 status)
+    expect_count(${prefix}.mxf "${status}" 1 "20-bit non-audio channel status")
+    expect_count(${prefix}.mxf "${fixed_mode}" 1 "FIXED channel status mode")
+
 else()
     message(FATAL_ERROR "unknown test ${AES3_TEST}")
 endif()

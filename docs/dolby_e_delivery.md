@@ -81,7 +81,7 @@ raw2bmx -t op1a -f RATE -o out.mxf \
 ```
 
 `--dump-track-map` prints the mapping. In OP1a the marked tracks are AES3 elements (element type `0x03`) and the
-others BWF (`0x01`). The same was checked with 16 tracks; `mxf2raw -i` reports no warning.
+others BWF (`0x01`), unless `--aes-3` makes every track an AES3 element. The same was checked with 16 tracks; `mxf2raw -i` reports no warning.
 
 ## Frame rates of the data and the video
 
@@ -115,7 +115,14 @@ equals the decode of the source WAVE, except at the end, where the file is cut t
 
 ## UHD: OP1a with AVC High 4:2:2 Intra (XAVC Intra class)
 
-* `raw2bmx -t op1a --avc_high_422_intra` wraps the video; any number of audio tracks may follow.
+* `raw2bmx -t op1a --aes-3 --kag-size-512 --system-item --avc_high_422_intra` wraps the video; any number of audio
+  tracks may follow. The options give the RDD 32 structure: KAG 512 and a CP system item in every content package
+  (RDD 32 7.1), and every audio track an AES3 element.
+* RDD 32 Annex B lists Channel Status Mode and Fixed Channel Status Data on every AES3 descriptor. With `--aes-3`,
+  PCM tracks get Channel Status Mode `1` MINIMUM and byte 0 `0x85`, as RDD 9 does; marked tracks get the ST 337
+  non-audio status (`3` FIXED, `0x83`).
+* The index table follows the essence in a body partition of its own (RDD 32 7.3.2), and the file ends with a
+  random index pack.
 * A Dolby E carrier keeps its own frame rate inside a file of twice that rate (see the table above). Wrapping from
   WAVE with `raw2bmx` and joining an audio-only MXF file with `bmxtranswrap --group` both work.
 * `raw2bmx` warns `AVC support is work-in-progress`.
