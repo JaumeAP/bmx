@@ -15,6 +15,8 @@
 #            HDF01b (16), PCM or Dolby E; marked tracks get the Dolby E Sound Essence Coding.
 #   ard-xdf  raw2bmx -t op1a --ard-zdf-xdf with AVC High 4:2:2 (XAVC Long GOP) 1080p50 video: ARD_ZDF_XDF01, 16 PCM
 #            audio tracks. Not checked against the XDF01 document, which was not available.
+#   as11-dpp raw2bmx -t as11op1a with AVC-Intra Class 100 1080i/25 video: AMWA AS-11 UK DPP HD, 4 or 16 PCM tracks,
+#            with the AS-11 Core (-A), UK DPP (-U) and segmentation (-S) files raw2bmx reads.
 #   audio    raw2bmx -t op1a without video: frame-wrapped sound at the -f edit rate, unmarked tracks as Broadcast
 #            Wave elements and marked tracks as AES3 elements. -s UL sets the marked tracks' Sound Essence Coding.
 #   ed2      no video. Dolby Atmos over Dolby E (ED2): a 4-channel WAVE holding two AES3 non-audio pairs (AES1, AES2)
@@ -28,6 +30,7 @@ set -eu
 usage() {
     cat <<'EOF'
 usage: dolby_e_delivery.sh hd|op1a-hd|uhd|xavc-hd|ard-hdf|ard-xdf -o OUTPUT.mxf -v VIDEO -a AUDIO.wav -f RATE [options]
+       dolby_e_delivery.sh as11-dpp -o OUTPUT.mxf -v VIDEO -a AUDIO.wav -f 25 -A CORE -U UKDPP -S SEGMENTS [options]
        dolby_e_delivery.sh audio -o OUTPUT.mxf -a AUDIO.wav -f RATE [options]
        dolby_e_delivery.sh ed2 -o OUTPUT.mxf -a AUDIO.wav -b BITS [-r RAW2BMX] [-n]
 
@@ -44,6 +47,7 @@ usage: dolby_e_delivery.sh hd|op1a-hd|uhd|xavc-hd|ard-hdf|ard-xdf -o OUTPUT.mxf 
                       ard-hdf: raw2bmx -t rdd9 --ard-zdf-hdf with --mpeg2lg_422p_hl_1080i video at 25 fps;
                       8 (HDF01a) or 16 (HDF01b) audio tracks; marked tracks are Dolby E
                       ard-xdf: raw2bmx -t op1a --ard-zdf-xdf with --avc_high_422 video at 50 fps; 16 PCM tracks
+                      as11-dpp: raw2bmx -t as11op1a with --avci100_1080i video at 25 fps; 4 or 16 PCM tracks; no -m
                       audio: raw2bmx -t op1a with no video; Broadcast Wave elements, AES3 elements for marked tracks
   -o OUTPUT.mxf       output file (must not exist)
   -v VIDEO            raw video elementary stream for the profile (every profile but audio)
@@ -63,6 +67,9 @@ usage: dolby_e_delivery.sh hd|op1a-hd|uhd|xavc-hd|ard-hdf|ard-xdf -o OUTPUT.mxf 
                       padded to SIZE bytes, the coded frame size of the operating point (RDD 32 Tables C.2, C.3 for
                       uhd, e.g. 1250304 for 4K Class 300 or 1999872 for 4K Class 480). Required for xavc-hd, which
                       has no size in this repository. Without -g the index is VBE (Intra VBR)
+  -A FILE             as11-dpp: AS-11 Core framework text file (raw2bmx --dm-file as11); ShimName must be UK DPP HD
+  -U FILE             as11-dpp: UK DPP framework text file (raw2bmx --dm-file dpp)
+  -S FILE             as11-dpp: segmentation text file (raw2bmx --seg)
   -t TIMECODE         start timecode hh:mm:ss:ff (default 00:00:00:00)
   -c CHANNELS         channel count of AUDIO.wav when its header cannot be read
   -r RAW2BMX          raw2bmx binary (default: raw2bmx on PATH)
@@ -114,12 +121,14 @@ case ${profile} in
     ard-hdf) clip=rdd9; videoOption=--mpeg2lg_422p_hl_1080i; clipOptions=--ard-zdf-hdf ;;
     # ARD_ZDF_XDF01: XAVC Long GOP 1080p50 in OP1a with the raw2bmx XDF profile.
     ard-xdf) clip=op1a; videoOption=--avc_high_422; clipOptions=--ard-zdf-xdf ;;
+    # AMWA AS-11 UK DPP HD: OP1a, KAG 1, AVC-Intra Class 100 1080i/25 (50i), PCM, AS-11 Core, UK DPP and segmentation.
+    as11-dpp) clip=as11op1a; videoOption=--avci100_1080i; clipOptions= ;;
     # Sound only: OP-1A frame-wrapped at the -f edit rate, Broadcast Wave elements unless a track is marked.
     audio) clip=op1a; videoOption=; clipOptions= ;;
     # ED2: audio only, two OP-Atom files (SMPTE ST 390 allows one essence track per file); see the ed2 block below.
     ed2) clip=op1a; videoOption=; clipOptions= ;;
     -h | --help) usage ;;
-    *) fail "profile must be hd, op1a-hd, uhd, xavc-hd, ard-hdf, ard-xdf, audio or ed2" ;;
+    *) fail "profile must be hd, op1a-hd, uhd, xavc-hd, ard-hdf, ard-xdf, as11-dpp, audio or ed2" ;;
 esac
 
 output=
@@ -137,7 +146,10 @@ bitsPerSample=
 raw2bmx=raw2bmx
 dryRun=0
 rtve=0
-while getopts o:v:a:f:m:b:e:s:g:t:c:r:nhR option; do
+as11Core=
+ukDpp=
+segments=
+while getopts o:v:a:f:m:b:e:s:g:t:c:r:A:U:S:nhR option; do
     case ${option} in
         o) output=${OPTARG} ;;
         v) video=${OPTARG} ;;
@@ -151,6 +163,9 @@ while getopts o:v:a:f:m:b:e:s:g:t:c:r:nhR option; do
         t) timecode=${OPTARG} ;;
         c) channels=${OPTARG} ;;
         r) raw2bmx=${OPTARG} ;;
+        A) as11Core=${OPTARG} ;;
+        U) ukDpp=${OPTARG} ;;
+        S) segments=${OPTARG} ;;
         n) dryRun=1 ;;
         R) rtve=1 ;;
         *) usage ;;
@@ -158,8 +173,8 @@ while getopts o:v:a:f:m:b:e:s:g:t:c:r:nhR option; do
 done
 if [ "${profile}" = ed2 ]; then
     [ -n "${output}" ] && [ -n "${audio}" ] || usage
-    [ -z "${video}${rate}${tracks}${dataRate}${soundCoding}${cbgSize}${timecode}" ] && [ "${rtve}" -eq 0 ] ||
-        fail "ed2 takes no -v, -f, -m, -e, -s, -g, -t or -R"
+    [ -z "${video}${rate}${tracks}${dataRate}${soundCoding}${cbgSize}${timecode}${as11Core}${ukDpp}${segments}" ] &&
+        [ "${rtve}" -eq 0 ] || fail "ed2 takes no -v, -f, -m, -e, -s, -g, -t, -A, -U, -S or -R"
     case ${bits} in 16 | 20 | 24) ;; *) fail "ed2 needs -b 16, 20 or 24" ;; esac
     case ${output} in *.mxf) ;; *) fail "ed2 output must end in .mxf: ${output}" ;; esac
     outputBase=${output%.mxf}
@@ -185,6 +200,20 @@ else
         *) ;;
     esac
     [ "${profile}" != ard-xdf ] || [ -z "${tracks}" ] || fail "ard-xdf carries PCM tracks only: -m does not apply"
+fi
+# AS-11 UK DPP HD: uncompressed PCM only (Dolby E metadata goes in VANC, not in a sound track), the AS-11 Core and
+# UK DPP frameworks and the segmentation are required, and the shim is "UK DPP HD".
+if [ "${profile}" = as11-dpp ]; then
+    [ -z "${tracks}" ] || fail "as11-dpp carries PCM tracks only: -m does not apply"
+    [ "${rtve}" -eq 0 ] || fail "-R does not apply to as11-dpp"
+    [ -n "${as11Core}" ] && [ -n "${ukDpp}" ] && [ -n "${segments}" ] || fail "as11-dpp needs -A, -U and -S"
+    for metadataFile in "${as11Core}" "${ukDpp}" "${segments}"; do
+        [ -f "${metadataFile}" ] || fail "no metadata file: ${metadataFile}"
+    done
+    grep -q '^ShimName: *UK DPP HD *$' "${as11Core}" ||
+        fail "${as11Core}: ShimName must be UK DPP HD (AMWA AS-11 UK DPP HD)"
+elif [ -n "${as11Core}${ukDpp}${segments}" ]; then
+    fail "-A, -U and -S apply only to as11-dpp"
 fi
 if [ -n "${soundCoding}" ]; then
     [ -n "${tracks}" ] || fail "-s applies only with -m"
@@ -223,6 +252,7 @@ if [ "${profile}" != ed2 ]; then
     # ARD_ZDF_HDF01a/b: 1080i/25. ARD_ZDF_XDF01: 1080p50.
     [ "${profile}" != ard-hdf ] || [ "${rate}" = 25/1 ] || fail "ard-hdf runs at 25 fps (1080i/25), not ${rate}"
     [ "${profile}" != ard-xdf ] || [ "${rate}" = 50/1 ] || fail "ard-xdf runs at 50 fps (1080p50), not ${rate}"
+    [ "${profile}" != as11-dpp ] || [ "${rate}" = 25/1 ] || fail "as11-dpp runs at 25 fps (1080i, 50 fields), not ${rate}"
     if [ -n "${dataRate}" ]; then
         [ -n "${tracks}" ] || fail "-e applies only with -m"
         dataRational=$(rational "${dataRate}")
@@ -249,7 +279,7 @@ fi
 # 24-bit audio: RTVE (-R) and the broadcaster profiles op1a-hd (BSkyB), xavc-hd (TV 2 Denmark) and ard-hdf
 # (ARD_ZDF_HDF01a quantization bits 24) state it; ard-xdf follows ard-hdf.
 need24=0
-case ${profile} in op1a-hd | xavc-hd | ard-hdf | ard-xdf) need24=1 ;; *) ;; esac
+case ${profile} in op1a-hd | xavc-hd | ard-hdf | ard-xdf | as11-dpp) need24=1 ;; *) ;; esac
 [ "${rtve}" -eq 0 ] || need24=1
 
 # WAVE header, found by walking the chunk headers of a RIFF, RF64 or BW64 file: the fmt chunk gives the channel count
@@ -285,6 +315,10 @@ if [ "${profile}" = ard-hdf ]; then
 fi
 if [ "${profile}" = ard-xdf ]; then
     [ "${channels}" -eq 16 ] || fail "ard-xdf takes 16 audio tracks, not ${channels}"
+fi
+# AS-11 UK DPP HD: exactly 4 or exactly 16 audio channels, one per sound track.
+if [ "${profile}" = as11-dpp ]; then
+    case ${channels} in 4 | 16) ;; *) fail "as11-dpp takes 4 or 16 audio tracks, not ${channels}" ;; esac
 fi
 # ED2: two AES3 pairs, AES1 (channels 1-2) and AES2 (channels 3-4). The data words must fit the WAVE word length.
 if [ "${profile}" = ed2 ]; then
@@ -361,6 +395,9 @@ fi
 # clipOptions and videoColour are unquoted on purpose: each holds whole options separated by spaces.
 # shellcheck disable=SC2086
 set -- "${raw2bmx}" -t "${clip}" ${clipOptions} -f "${rate}" -y "${timecode}" -o "${output}" --track-map "${map}"
+if [ "${profile}" = as11-dpp ]; then
+    set -- "$@" --dm-file as11 "${as11Core}" --dm-file dpp "${ukDpp}" --seg "${segments}"
+fi
 if [ -n "${videoOption}" ]; then
     # shellcheck disable=SC2086
     set -- "$@" ${videoColour} "${videoOption}" "${video}"

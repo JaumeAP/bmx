@@ -14,6 +14,7 @@ calls it.
 | `xavc-hd` | `op1a` (XAVC HD Intra, class 100 CBG, 1920x1080) | `--avc_high_422_intra` with `-g SIZE` (required) | as many as the WAVE has (TV 2 Denmark: 10) | always: BT.709 |
 | `ard-hdf` | `rdd9 --ard-zdf-hdf` (ARD_ZDF_HDF01a/b v1.1), 25 fps | `--mpeg2lg_422p_hl_1080i` | 8 (HDF01a) or 16 (HDF01b); marked tracks are Dolby E | always: BT.709 |
 | `ard-xdf` | `op1a --ard-zdf-xdf` (ARD_ZDF_XDF01), 50 fps | `--avc_high_422` (XAVC Long GOP 1080p50) | 16 PCM | none |
+| `as11-dpp` | `as11op1a` (AMWA AS-11 UK DPP HD), 25 fps | `--avci100_1080i` (AVC-Intra Class 100, 1080i/25) | 4 or 16 PCM | none |
 | `audio` | `op1a`, frame wrapped at the `-f` edit rate | none | as many as the WAVE has | none |
 
 `op1a-hd`, `xavc-hd`, `ard-hdf` and `ard-xdf` need a 24-bit WAVE; so does any profile with `-R`.
@@ -34,6 +35,20 @@ open.
 profile list of the IRT (XAVC Long GOP 50 Mbit/s 1080p50, 16 mono AES3 PCM tracks). The XDF01 document itself was not
 available: the script refuses `-m`, and nothing else of it is checked. The test runs the command line only, for want
 of XAVC Long GOP test essence.
+
+## AS-11 UK DPP HD
+
+```sh
+dolby_e_delivery.sh as11-dpp -o OUTPUT.mxf -v VIDEO -a AUDIO.wav -f 25 -A CORE.txt -U UKDPP.txt -S SEGMENTS.txt
+```
+
+`as11-dpp` follows AMWA AS-11 UK DPP HD (https://amwa-tv.github.io/AS-11_UK_DPP_HD/AMWA_AS_11_UK_DPP_HD.html):
+`raw2bmx -t as11op1a` with AVC-Intra Class 100 1080i/25 video and a 24-bit WAVE of exactly 4 or 16 channels, one
+PCM track each. `-A`, `-U` and `-S` are the AS-11 Core, UK DPP and segmentation text files `raw2bmx` reads
+(`--dm-file as11`, `--dm-file dpp`, `--seg`; examples in `test/as11`); the Core file's `ShimName` must be `UK DPP HD`.
+The specification carries Dolby E metadata in VANC (SMPTE 2020 in ST 436), not in a sound track, so `-m` is refused.
+Not checked: that the audio layout matches `AudioTrackLayout` (EBU R 123 4b, 4c, 16c, 16d, 16f or R 48 2a with
+silent tracks 3 and 4), the rest of the metadata, and the video itself.
 
 ## ED2 (Dolby Atmos over Dolby E)
 

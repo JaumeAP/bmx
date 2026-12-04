@@ -434,6 +434,56 @@ elseif(AES3_TEST STREQUAL "delivery_ard")
         endif()
     endforeach()
 
+elseif(AES3_TEST STREQUAL "delivery_as11")
+    # The delivery script's as11-dpp profile: an AS-11 OP1a file with AVC-Intra Class 100 1080i/25, 4 PCM tracks and
+    # the AS-11 Core, UK DPP and segmentation metadata of the test/as11 files, read back by mxf2raw --as11.
+    set(script "${TEST_SOURCE_DIR}/../../meta/dolby_e_delivery/dolby_e_delivery.sh")
+    set(as11_dir "${TEST_SOURCE_DIR}/../as11")
+    run_command(${CREATE_TEST_ESSENCE} -t 7 -d 24 ${prefix}_video)
+    run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}_4.wav
+        -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio)
+    run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}_2.wav -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio)
+    file(WRITE ${prefix}_other_shim.txt "ShimName: UK DPP SD\n")
+    # One part from the start timecode, shorter than the 24-frame clip
+    file(WRITE ${prefix}_segments.txt "1/1\t00:00:00:02 00:00:00:20\n")
+    set(metadata -A ${as11_dir}/as11_core_framework.txt -U ${as11_dir}/ukdpp_framework.txt -S ${prefix}_segments.txt)
+
+    file(REMOVE ${prefix}.mxf)
+    run_command(sh ${script} as11-dpp -r ${RAW2BMX} -o ${prefix}.mxf -v ${prefix}_video -a ${prefix}_4.wav -f 25
+        ${metadata})
+    execute_process(COMMAND ${MXF2RAW} --info --as11 ${prefix}.mxf
+        OUTPUT_VARIABLE info ERROR_VARIABLE info_err RESULT_VARIABLE ret)
+    string(REGEX MATCHALL "essence_type *: WAVE_PCM" sounds "${info}")
+    list(LENGTH sounds sound_count)
+    if(NOT ret EQUAL 0 OR NOT info MATCHES "shim_name *: UK DPP HD" OR NOT info MATCHES "shim_version *: 1\\.1"
+       OR NOT info MATCHES "essence_type *: AVCI_100_1080i" OR NOT info MATCHES "production_number *: LDXA123B/71"
+       OR NOT sound_count EQUAL 4)
+        message(FATAL_ERROR "as11-dpp output (${ret}, ${sound_count} sound tracks): ${info}${info_err}")
+    endif()
+
+    foreach(case
+            "-a;${prefix}_4.wav;-f;50;${metadata}|as11-dpp runs at 25 fps"
+            "-a;${prefix}_2.wav;-f;25;${metadata}|as11-dpp takes 4 or 16 audio tracks"
+            "-a;${prefix}_4.wav;-f;25;-m;3-4;-b;20;${metadata}|as11-dpp carries PCM tracks only"
+            "-a;${prefix}_4.wav;-f;25;-A;${as11_dir}/as11_core_framework.txt|as11-dpp needs -A, -U and -S"
+            "-a;${prefix}_4.wav;-f;25;-A;${prefix}_other_shim.txt;-U;${as11_dir}/ukdpp_framework.txt;-S;${prefix}_segments.txt|ShimName must be UK DPP HD")
+        string(REPLACE "|" ";" parts "${case}")
+        list(GET parts -1 message_text)
+        list(REMOVE_AT parts -1)
+        execute_process(COMMAND sh ${script} as11-dpp ${parts} -n -r ${RAW2BMX} -o ${prefix}_refused.mxf
+            -v ${prefix}_video
+            OUTPUT_QUIET ERROR_VARIABLE err RESULT_VARIABLE ret)
+        if(ret EQUAL 0 OR NOT err MATCHES "${message_text}")
+            message(FATAL_ERROR "not refused as expected (${ret}): ${parts}: ${err}")
+        endif()
+    endforeach()
+    execute_process(COMMAND sh ${script} hd -n -r ${RAW2BMX} -o ${prefix}_refused.mxf -v ${prefix}_video
+        -a ${prefix}_4.wav -f 25 -A ${as11_dir}/as11_core_framework.txt
+        OUTPUT_QUIET ERROR_VARIABLE err RESULT_VARIABLE ret)
+    if(ret EQUAL 0 OR NOT err MATCHES "-A, -U and -S apply only to as11-dpp")
+        message(FATAL_ERROR "hd with -A was not refused (${ret}): ${err}")
+    endif()
+
 elseif(AES3_TEST STREQUAL "delivery_ed2")
     # The delivery script's ed2 profile: a 4-channel WAVE becomes two OP-Atom files, one per AES3 pair, each with the
     # OP-Atom label (ST 390), no picture, the Dolby E Sound Essence Coding, the non-audio channel status of the -b word

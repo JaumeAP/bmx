@@ -29,6 +29,7 @@
 * The timecode tracks of an OP-Atom file (`raw2bmx --opatom`) run at the timecode frame rate instead of the sound sample rate, with their duration and origin converted (ST 377-1 timecode component, rounded timecode base); before, a 2 s file at 25 fps showed a timecode duration of 96000 frames. Other OP-1A files are unchanged
 * The Dolby E delivery script takes an `ed2` profile (Dolby Atmos over Dolby E): a 4-channel WAVE holding the AES1 and AES2 pairs becomes two OP-Atom files, `<name>_AES1.mxf` and `<name>_AES2.mxf`, each one 2-channel AES3 non-audio track with the Dolby E sound coding label (`raw2bmx -t op1a --opatom`). It wraps an already-encoded carrier; the ED2 payload is not public
 * The Dolby E delivery script takes the profiles `ard-hdf` (ARD_ZDF_HDF01a/b: RDD 9 with `--ard-zdf-hdf`, MPEG-2 1080i/25, 8 or 16 tracks, BT.709) and `ard-xdf` (ARD_ZDF_XDF01: OP-1A with `--ard-zdf-xdf`, AVC High 4:2:2 1080p50, 16 PCM tracks; the XDF01 document was not available)
+* The Dolby E delivery script takes an `as11-dpp` profile (AMWA AS-11 UK DPP HD: `as11op1a`, AVC-Intra Class 100 1080i/25, 4 or 16 PCM tracks, with the AS-11 Core, UK DPP and segmentation files given as `-A`, `-U` and `-S`)
 * With `--ard-zdf-hdf`, AES3 non-audio tracks get the Dolby E channel status of ARD_ZDF_HDF01a v1.1: Channel Status Mode 2 STANDARD with one entry, `83 00 04` and CRCC `0x39`, for any word length; and `--sound-coding` is written in RDD 9 files with that profile, which lists the Dolby E label
 
 ### Bug fixes
