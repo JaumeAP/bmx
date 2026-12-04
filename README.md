@@ -75,7 +75,7 @@ including the following:
 ## Standards followed by this fork's additions
 
 This fork adds non-PCM sound support to bmx: `raw2bmx` and `bmxtranswrap` `--aes3-non-audio`, `raw2bmx`
-`--sound-coding`, a `bmxtranswrap --group` whose sound runs at half the picture rate, and the
+`--sound-coding`, `raw2bmx --opatom`, a `bmxtranswrap --group` whose sound runs at half the picture rate, and the
 [Dolby E delivery script](./meta/dolby_e_delivery/README.md). The table lists the documents those additions follow
 and the clauses used. It states what the code was written and tested against; it is not a certification. The
 details, with the value written for each item, are in [Dolby E in MXF deliveries](./docs/dolby_e_delivery.md).
@@ -84,6 +84,7 @@ details, with the value written for each item, are in [Dolby E in MXF deliveries
 |---|---|---|
 | SMPTE ST 377-1:2019 MXF File Format | partitions, header metadata, index tables | every file written (bmx itself) |
 | SMPTE ST 378:2004 MXF Operational Pattern 1a | operational pattern label | `-t op1a` output, the `uhd` profile of the delivery script |
+| SMPTE ST 390:2011 MXF Operational Pattern OP-Atom | 6 constraints; Tables 2 and 3 operational pattern label; 8.2.4 index table in the footer; 9.1 partitioning with a CBR index table | `-t op1a --opatom` output: one clip-wrapped sound track, label `060e2b34.04010102.0d010201.10000000`, header metadata and index table in the closed complete header partition, the essence in one body partition, the index table repeated in the footer partition, the primary package set |
 | SMPTE ST 382:2023 Mapping AES3 and Broadcast Wave Audio into the MXF Generic Container | Table 1 element types; 6.2 audio sample sequences; 7.2.1 Sound Essence Coding; 9.3.5 Tables 4 and 5 channel status; Annex A descriptor items | AES3 elements and AES3 audio descriptor of marked tracks; Channel Status Mode `3` FIXED with 24 bytes per channel; `--sound-coding` (item `3D06`); the split of a sound frame over two edit units |
 | SMPTE ST 337:2015 Format for Non-PCM Audio and Data in an AES3 Serial Digital Audio Interface | 6.2 channel status of non-PCM data | byte 0 `0x83` locked or `0xA3` unlocked (professional, non-audio, emphasis bits `000`, 48 kHz; bit 5 from the Locked property, ST 382 Table 5), byte 2 word length, the other bytes `0`, byte 23 a valid CRCC |
 | SMPTE ST 338 Format for Non-PCM Audio and Data in AES3, Data Types | data type 28 (Dolby E) | the data the mark is meant for; the `DolbyECompressedAudio` label belongs to its family in the SMPTE Labels Register |

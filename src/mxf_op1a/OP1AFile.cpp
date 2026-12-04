@@ -183,6 +183,20 @@ OP1AFile::OP1AFile(int flavour, mxfpp::File *mxf_file, mxfRational frame_rate)
         mAddBodyUMID = true;
     }
 
+    if ((flavour & OP1A_OP_ATOM_FLAVOUR)) {
+        BMX_CHECK_M(!(flavour & (OP1A_MIN_PARTITIONS_FLAVOUR | OP1A_ARD_ZDF_HDF_PROFILE_FLAVOUR |
+                                 OP1A_ARD_ZDF_XDF_PROFILE_FLAVOUR | OP1A_AS11_FLAVOUR | OP1A_IMF_FLAVOUR |
+                                 OP1A_SYSTEM_ITEM_FLAVOUR)),
+                    ("OP-Atom is not supported with the minimal partitions, ARD ZDF, AS-11, IMF or system item flavours"));
+        // SMPTE ST 390 9.1: closed and complete header metadata and the CBE index table in the header partition,
+        // the complete clip-wrapped essence container in one body partition and a repeat of the index table in
+        // the footer partition. The preface's primary package is the top-level file package (ST 390 6).
+        mFlavour |= OP1A_BODY_PARTITIONS_FLAVOUR;
+        SetClipWrapped(true);
+        SetPrimaryPackage(true);
+        SetRepeatIndexTable(true);
+    }
+
     // use fill key with correct version number
     g_KLVFill_key = g_CompliantKLVFill_key;
 }
@@ -409,6 +423,14 @@ void OP1AFile::PrepareHeaderMetadata()
 
     BMX_CHECK(!mTracks.empty());
 
+    if ((mFlavour & OP1A_OP_ATOM_FLAVOUR)) {
+        // One essence container in one partition (SMPTE ST 390 6) and the index table in the footer partition
+        BMX_CHECK_M(!mFrameWrapped && mTracks.size() == 1,
+                    ("OP-Atom requires a single clip-wrapped sound track"));
+        BMX_CHECK_M(mPartitionInterval == 0, ("OP-Atom does not support a partition interval"));
+        BMX_CHECK_M(!mIndexFollowsEssence, ("OP-Atom does not support an index table that follows the essence"));
+    }
+
     // if the file only contains timed text tracks then delete the common
     // mIndexTable and mCPManager as they will not be used
     // HAVE_PRIMARY_EC will now be false
@@ -482,6 +504,12 @@ void OP1AFile::PrepareHeaderMetadata()
                 log_warn("Index that follows essence in a single pass write is not supported\n");
             }
         }
+        // The header partition of an OP-Atom file is closed and complete (SMPTE ST 390 6): a single pass write
+        // can only provide it when the duration is known in advance
+        BMX_CHECK_M(!(mFlavour & OP1A_OP_ATOM_FLAVOUR) || mSupportCompleteSinglePass,
+                    ("OP-Atom single pass write requires a constant edit unit size and a known duration"));
+    } else if ((mFlavour & OP1A_OP_ATOM_FLAVOUR) && (mFlavour & OP1A_SINGLE_PASS_WRITE_FLAVOUR)) {
+        BMX_EXCEPTION(("OP-Atom single pass write requires a known duration"));
     } else if (!HAVE_PRIMARY_EC && mTimedTextTrackCount > 0) {
         if (mInputDuration < 0) {
             BMX_EXCEPTION(("Duration needs to be set for a file containing timed text tracks only"));
@@ -885,6 +913,10 @@ void OP1AFile::CreateHeaderMetadata()
         } else {
             mOPLabel = MXF_OP_L(1a, MultiTrack_Stream_Internal);
         }
+    }
+    if ((mFlavour & OP1A_OP_ATOM_FLAVOUR)) {
+        // One essence track with one source clip in the material package (SMPTE ST 390 Tables 2 and 3)
+        mOPLabel = MXF_OP_L(atom, 1Track_1SourceClip);
     }
 
     // Preface

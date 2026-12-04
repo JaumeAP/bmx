@@ -558,6 +558,9 @@ static void usage(const char *cmd)
     printf("    --body-part             Create separate body partitions for essence data\n");
     printf("                            and don't create separate body partitions for index table segments\n");
     printf("    --clip-wrap             Use clip wrapping for a single sound track\n");
+    printf("    --opatom                Write an SMPTE ST 390 OP-Atom file: a single clip-wrapped sound track, the header metadata and\n");
+    printf("                            index table in the header partition, the essence in one body partition, the index table\n");
+    printf("                            repeated in the footer partition and the primary package set. Implies --clip-wrap\n");
     printf("    --mp-track-num          Use the material package track number property to define a track order. By default the track number is set to 0\n");
     printf("    --aes-3                 Use AES-3 audio mapping\n");
     printf("    --kag-size-512          Set KAG size to 512, instead of 1\n");
@@ -999,6 +1002,7 @@ int main(int argc, const char** argv)
     bool body_part = false;
     bool repeat_index = false;
     bool op1a_clip_wrap = false;
+    bool op1a_op_atom = false;
     bool allow_no_avci_head = false;
     bool force_no_avci_head = false;
     bool realtime = false;
@@ -1634,6 +1638,11 @@ int main(int argc, const char** argv)
         }
         else if (strcmp(argv[cmdln_index], "--clip-wrap") == 0)
         {
+            op1a_clip_wrap = true;
+        }
+        else if (strcmp(argv[cmdln_index], "--opatom") == 0)
+        {
+            op1a_op_atom = true;
             op1a_clip_wrap = true;
         }
         else if (strcmp(argv[cmdln_index], "--ard-zdf-hdf") == 0)
@@ -4258,6 +4267,17 @@ int main(int argc, const char** argv)
         product_uid     = get_bmx_product_uid();
     }
 
+    if (op1a_op_atom && (clip_type != CW_OP1A_CLIP_TYPE || clip_sub_type != NO_CLIP_SUB_TYPE)) {
+        fprintf(stderr, "The --opatom option requires the op1a clip type\n");
+        return 1;
+    }
+    if (op1a_op_atom && (min_part || body_part || ard_zdf_hdf_profile || ard_zdf_xdf_profile || op1a_system_item ||
+                         op1a_index_follows || partition_interval_set))
+    {
+        fprintf(stderr, "The --opatom option sets its own partitions and cannot be combined with --min-part, "
+                        "--body-part, --part, --index-follows, --system-item or an ARD ZDF profile\n");
+        return 1;
+    }
     if (op1a_clip_wrap && (clip_type != CW_OP1A_CLIP_TYPE || clip_sub_type == AS11_CLIP_SUB_TYPE)) {
         fprintf(stderr, "Ignoring unsupported --clip-wrap option\n");
         op1a_clip_wrap = false;
@@ -5125,6 +5145,8 @@ int main(int argc, const char** argv)
                     flavour |= OP1A_512_KAG_FLAVOUR;
                 if (op1a_system_item)
                     flavour |= OP1A_SYSTEM_ITEM_FLAVOUR;
+                if (op1a_op_atom)
+                    flavour |= OP1A_OP_ATOM_FLAVOUR;
                 // XAVC Intra CBG: the index table and the essence in the header partition (SMPTE RDD 32 7.3.1.1)
                 if (min_part || xavc_intra_cbg_size > 0)
                     flavour |= OP1A_MIN_PARTITIONS_FLAVOUR;
