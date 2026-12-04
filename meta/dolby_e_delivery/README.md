@@ -26,7 +26,9 @@ must equal the video rate, or be half of it with 50, 59.94 or 60 video only (25 
 Tables C.2 and C.3, e.g. `1250304` for 4K Class 300, `1999872` for 4K Class 480; without it the index is VBE, as for
 Intra VBR), `-t` the start timecode
 (default `00:00:00:00`), `-c` the channel count when the WAVE header cannot be read, `-r` the `raw2bmx` binary,
-`-n` dry run. The output must not exist.
+`-n` dry run, `-R` RTVE MXF settings (RTVE technical specification of 07/07/2026, sections 1 and 2): colour
+metadata (`hd`: BT.709 primaries, coding equations and transfer; `uhd`: BT.2020 primaries and coding equations, HLG
+transfer) and a required 24-bit WAVE. The output must not exist.
 
 The script gives `raw2bmx` the WAVE twice, plain and after `--aes3-non-audio`, and builds a `--track-map` that takes
 each marked track from the second copy. In an RDD 9 file every audio track is an AES3 element: unmarked tracks
