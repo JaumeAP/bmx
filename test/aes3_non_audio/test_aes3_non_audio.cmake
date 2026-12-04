@@ -47,6 +47,17 @@ function(expect_count file pattern expected what)
     endif()
 endfunction()
 
+# A number as lower case hexadecimal digits, zero padded to a width in digits.
+function(hex_value value digits out_var)
+    math(EXPR hex "${value}" OUTPUT_FORMAT HEXADECIMAL)
+    string(SUBSTRING "${hex}" 2 -1 hex)
+    string(TOLOWER "${hex}" hex)
+    string(LENGTH "${hex}" length)
+    math(EXPR pad "${digits} - ${length}")
+    string(REPEAT "0" ${pad} zeros)
+    set(${out_var} "${zeros}${hex}" PARENT_SCOPE)
+endfunction()
+
 # Channel Status Mode arrays of one entry: FIXED (03), as written for the mark.
 set(fixed_mode "0000000100000001" "03")
 string(CONCAT fixed_mode ${fixed_mode})
@@ -347,6 +358,144 @@ elseif(AES3_TEST STREQUAL "delivery_audio")
             message(FATAL_ERROR "${profile} ${parts} was not refused with '${expected}' (${ret}): ${err}")
         endif()
     endforeach()
+
+elseif(AES3_TEST STREQUAL "delivery_ed2")
+    # The delivery script's ed2 profile: a 4-channel WAVE becomes two OP-Atom files, one per AES3 pair, each with the
+    # OP-Atom label (ST 390), no picture, the Dolby E Sound Essence Coding, the non-audio channel status of the -b word
+    # length on both channels, and the samples of its own pair. Channels 1-2 hold "abc" samples and channels 3-4 "xyz".
+    set(script "${TEST_SOURCE_DIR}/../../meta/dolby_e_delivery/dolby_e_delivery.sh")
+    set(label "060e2b34040101010402020203021c00")
+    file(SIZE ${prefix}_audio audio_size)
+    math(EXPR samples "${audio_size} / 3")
+    math(EXPR pair_samples "2 * ${samples}")
+    string(REPEAT "abc" ${samples} first_text)
+    string(REPEAT "xyz" ${samples} second_text)
+    file(WRITE ${prefix}_first "${first_text}")
+    file(WRITE ${prefix}_second "${second_text}")
+    string(REPEAT "abc" ${pair_samples} first_pair_text)
+    string(REPEAT "xyz" ${pair_samples} second_pair_text)
+    file(WRITE ${prefix}_first_pair "${first_pair_text}")
+    file(WRITE ${prefix}_second_pair "${second_pair_text}")
+    run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}.wav
+        -q 24 --pcm ${prefix}_first -q 24 --pcm ${prefix}_first -q 24 --pcm ${prefix}_second -q 24 --pcm ${prefix}_second
+    )
+    run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}_16.wav
+        -q 16 --pcm ${prefix}_first -q 16 --pcm ${prefix}_first -q 16 --pcm ${prefix}_second -q 16 --pcm ${prefix}_second
+    )
+
+    foreach(bits 16 20 24)
+        file(REMOVE ${prefix}_b${bits}_AES1.mxf ${prefix}_b${bits}_AES2.mxf)
+        run_command(sh ${script} ed2 -r ${RAW2BMX} -o ${prefix}_b${bits}.mxf -a ${prefix}.wav -b ${bits})
+        status_pattern(${bits} status)
+        string(SUBSTRING "${status}" 16 -1 status_entry)
+        foreach(pair 1 2)
+            set(file ${prefix}_b${bits}_AES${pair}.mxf)
+            expect_count(${file} "060e2b34040101020d01020110000000" 4
+                "OP-Atom labels (preface; header, essence and footer partition packs)")
+            expect_count(${file} "060e2b34010201010d01030115" 0 "picture elements")
+            expect_count(${file} "3d060010${label}" 1 "Sound Essence Coding")
+            expect_count(${file} "0000000200000018${status_entry}${status_entry}" 1
+                "${bits}-bit non-audio channel status on both channels")
+        endforeach()
+    endforeach()
+
+    # Each file carries its own pair: the samples of channels 1-2 in AES1 and of channels 3-4 in AES2.
+    foreach(pair 1 2)
+        run_command(${MXF2RAW} --ess-out ${prefix}_out${pair} ${prefix}_b24_AES${pair}.mxf)
+    endforeach()
+    file(READ ${prefix}_first_pair expected_first HEX)
+    file(READ ${prefix}_second_pair expected_second HEX)
+    file(READ ${prefix}_out1_a0.raw out_first HEX)
+    file(READ ${prefix}_out2_a0.raw out_second HEX)
+    if(NOT out_first STREQUAL expected_first OR NOT out_second STREQUAL expected_second)
+        message(FATAL_ERROR "the ed2 files do not hold the samples of their own channel pair")
+    endif()
+
+    # The timecode tracks run at the frame rate, here the default 25: the duration is the sound's in frames.
+    math(EXPR frames "(${samples} * 25 + 47999) / 48000")
+    hex_value(${frames} 8 frames_hex)
+    expect_count(${prefix}_b24_AES1.mxf "4b01000800000019" 2 "timecode tracks at 25 Hz")
+    expect_count(${prefix}_b24_AES1.mxf "0202000800000000${frames_hex}" 4 "timecode durations in frames")
+
+    # -n prints the two commands and writes nothing.
+    file(REMOVE ${prefix}_dry_AES1.mxf ${prefix}_dry_AES2.mxf)
+    execute_process(COMMAND sh ${script} ed2 -n -r ${RAW2BMX} -o ${prefix}_dry.mxf -a ${prefix}.wav -b 20
+        OUTPUT_VARIABLE dry ERROR_VARIABLE err RESULT_VARIABLE ret)
+    if(NOT ret EQUAL 0
+       OR NOT dry MATCHES "--opatom -o [^\n]*_dry_AES1.mxf --track-map 0,1 --aes3-non-audio 20 --sound-coding urn:smpte:ul:060e2b34\\.04010101\\.04020202\\.03021c00"
+       OR NOT dry MATCHES "--opatom -o [^\n]*_dry_AES2.mxf --track-map 2,3 --aes3-non-audio 20 --sound-coding urn:smpte:ul:060e2b34\\.04010101\\.04020202\\.03021c00"
+       OR EXISTS ${prefix}_dry_AES1.mxf OR EXISTS ${prefix}_dry_AES2.mxf)
+        message(FATAL_ERROR "ed2 -n (${ret}): ${dry}${err}")
+    endif()
+
+    # A 16-bit WAVE takes -b 16 and is refused for -b 20.
+    execute_process(COMMAND sh ${script} ed2 -n -r ${RAW2BMX} -o ${prefix}_16.mxf -a ${prefix}_16.wav -b 16
+        OUTPUT_QUIET ERROR_VARIABLE err RESULT_VARIABLE ret)
+    if(NOT ret EQUAL 0)
+        message(FATAL_ERROR "ed2 -b 16 with a 16-bit WAVE was refused (${ret}): ${err}")
+    endif()
+
+    # Every option that does not apply, a wrong channel count or word length, an output name without .mxf, an
+    # existing output and a WAVE too narrow for -b are refused.
+    file(WRITE ${prefix}_exists_AES2.mxf "")
+    foreach(case
+            "-o;${prefix}_refused.mxf;-a;${prefix}.wav;-b;24;-v;${prefix}_first|ed2 takes no"
+            "-o;${prefix}_refused.mxf;-a;${prefix}.wav;-b;24;-f;25|ed2 takes no"
+            "-o;${prefix}_refused.mxf;-a;${prefix}.wav;-b;24;-m;3-4|ed2 takes no"
+            "-o;${prefix}_refused.mxf;-a;${prefix}.wav;-b;24;-e;25|ed2 takes no"
+            "-o;${prefix}_refused.mxf;-a;${prefix}.wav;-b;24;-s;urn:smpte:ul:${label}|ed2 takes no"
+            "-o;${prefix}_refused.mxf;-a;${prefix}.wav;-b;24;-g;1250304|ed2 takes no"
+            "-o;${prefix}_refused.mxf;-a;${prefix}.wav;-b;24;-t;01:00:00:00|ed2 takes no"
+            "-o;${prefix}_refused.mxf;-a;${prefix}.wav;-b;24;-R|ed2 takes no"
+            "-o;${prefix}_refused.mxf;-a;${prefix}.wav|ed2 needs -b"
+            "-o;${prefix}_refused.mxf;-a;${prefix}.wav;-b;12|ed2 needs -b"
+            "-o;${prefix}_refused;-a;${prefix}.wav;-b;24|ed2 output must end in .mxf"
+            "-o;${prefix}_exists.mxf;-a;${prefix}.wav;-b;24|output exists"
+            "-o;${prefix}_refused.mxf;-a;${prefix}.wav;-b;24;-c;2|ed2 takes a 4-channel WAVE"
+            "-o;${prefix}_refused.mxf;-a;${prefix}_16.wav;-b;20|does not fit the 16-bit WAVE")
+        string(REPLACE "|" ";" parts "${case}")
+        list(POP_BACK parts expected)
+        execute_process(COMMAND sh ${script} ed2 -n -r ${RAW2BMX} ${parts}
+            OUTPUT_QUIET ERROR_VARIABLE err RESULT_VARIABLE ret)
+        if(ret EQUAL 0 OR NOT err MATCHES "${expected}")
+            message(FATAL_ERROR "ed2 ${parts} was not refused with '${expected}' (${ret}): ${err}")
+        endif()
+    endforeach()
+
+elseif(AES3_TEST STREQUAL "raw2bmx_opatom_timecode")
+    # The timecode tracks of an OP-Atom file run at the timecode frame rate, not at the sound sample rate the clip
+    # wrapped sound track has: the track edit rate is the frame rate, the timecode component's duration is the sound
+    # duration in frames (rounded up), and the start timecode and the rounded timecode base are those of -y and -f.
+    file(SIZE ${prefix}_audio audio_size)
+    math(EXPR samples "${audio_size} / 3")
+    hex_value(${samples} 8 samples_hex)
+    run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}.wav -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio)
+
+    # 25 Hz: two timecode tracks (material and file source package) and two sound tracks.
+    run_command(${RAW2BMX} --regtest -t op1a --opatom -f 25 -o ${prefix}_25.mxf --wave ${prefix}.wav)
+    math(EXPR frames "(${samples} * 25 + 47999) / 48000")
+    hex_value(${frames} 8 frames_hex)
+    expect_count(${prefix}_25.mxf "4b01000800000019" 2 "timecode tracks at 25 Hz")
+    expect_count(${prefix}_25.mxf "4b010008" 4 "tracks with an edit rate")
+    expect_count(${prefix}_25.mxf "4b0100080000bb8000000001" 2 "sound tracks at 48000 Hz")
+    expect_count(${prefix}_25.mxf "0202000800000000${frames_hex}" 4 "timecode durations in frames")
+    expect_count(${prefix}_25.mxf "0202000800000000${samples_hex}" 4 "sound durations in samples")
+    expect_count(${prefix}_25.mxf "150200020019" 2 "rounded timecode base 25")
+
+    # 29.97 Hz with a start timecode: the rate is 30000/1001, the base 30 and the start 01:00:00:00 (108000 frames).
+    run_command(${RAW2BMX} --regtest -t op1a --opatom -f 30000/1001 -y 01:00:00:00 -o ${prefix}_2997.mxf
+        --wave ${prefix}.wav)
+    math(EXPR frames "(${samples} * 30000 + 1001 * 48000 - 1) / (1001 * 48000)")
+    hex_value(${frames} 8 frames_hex)
+    expect_count(${prefix}_2997.mxf "4b01000800007530000003e9" 2 "timecode tracks at 30000/1001 Hz")
+    expect_count(${prefix}_2997.mxf "0202000800000000${frames_hex}" 4 "timecode durations in frames")
+    expect_count(${prefix}_2997.mxf "15020002001e" 2 "rounded timecode base 30")
+    expect_count(${prefix}_2997.mxf "15010008000000000001a5e0" 2 "start timecode 01:00:00:00")
+
+    # --no-tc-track writes no timecode track.
+    run_command(${RAW2BMX} --regtest -t op1a --opatom --no-tc-track -f 25 -o ${prefix}_none.mxf --wave ${prefix}.wav)
+    expect_count(${prefix}_none.mxf "060e2b34025301010d01010101011400" 0 "timecode components")
+    expect_count(${prefix}_none.mxf "4b010008" 2 "tracks with an edit rate")
 
 else()
     message(FATAL_ERROR "unknown test ${AES3_TEST}")

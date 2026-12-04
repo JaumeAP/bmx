@@ -69,6 +69,21 @@ static const uint32_t MEMORY_WRITE_CHUNK_SIZE   = 8192;
 
 
 
+// The edit rate of the timecode tracks. A sound-only OP-Atom file is clip wrapped at the sound sample rate, so its
+// edit rate is not the timecode frame rate: the timecode tracks then run at the frame rate, which is the rate of the
+// timecode component's rounded timecode base, and their duration and origin are converted from the edit rate.
+static mxfRational get_timecode_edit_rate(int flavour, mxfRational frame_rate, mxfRational edit_rate)
+{
+    return (flavour & OP1A_OP_ATOM_FLAVOUR) ? frame_rate : edit_rate;
+}
+
+static int64_t convert_timecode_track_value(int64_t value, mxfRational edit_rate, mxfRational timecode_edit_rate)
+{
+    if (value < 0 || timecode_edit_rate == edit_rate)
+        return value; // an unknown duration is -1 and is set later
+    return convert_duration(edit_rate, value, timecode_edit_rate, ROUND_UP);
+}
+
 static bool compare_track(OP1ATrack *left, OP1ATrack *right)
 {
     return left->GetDataDef() < right->GetDataDef();
@@ -975,20 +990,22 @@ void OP1AFile::CreateHeaderMetadata()
         timecode_track->setTrackName(TIMECODE_TRACK_NAME);
         timecode_track->setTrackID(mTrackIdHelper.GetId("TimecodeTrack"));
         timecode_track->setTrackNumber(0);
-        timecode_track->setEditRate(mEditRate);
+        mxfRational tc_edit_rate = get_timecode_edit_rate(mFlavour, mFrameRate, mEditRate);
+        int64_t material_tc_duration = convert_timecode_track_value(material_track_duration, mEditRate, tc_edit_rate);
+        timecode_track->setEditRate(tc_edit_rate);
         timecode_track->setOrigin(0);
 
         // Preface - ContentStorage - MaterialPackage - Timecode Track - Sequence
         Sequence *sequence = new Sequence(mHeaderMetadata);
         timecode_track->setSequence(sequence);
         sequence->setDataDefinition(MXF_DDEF_L(Timecode));
-        sequence->setDuration(material_track_duration);
+        sequence->setDuration(material_tc_duration);
 
         // Preface - ContentStorage - MaterialPackage - Timecode Track - TimecodeComponent
         TimecodeComponent *timecode_component = new TimecodeComponent(mHeaderMetadata);
         sequence->appendStructuralComponents(timecode_component);
         timecode_component->setDataDefinition(MXF_DDEF_L(Timecode));
-        timecode_component->setDuration(material_track_duration);
+        timecode_component->setDuration(material_tc_duration);
         timecode_component->setRoundedTimecodeBase(mStartTimecode.GetRoundedTCBase());
         timecode_component->setDropFrame(mStartTimecode.IsDropFrame());
         timecode_component->setStartTimecode(mStartTimecode.GetOffset());
@@ -1015,22 +1032,25 @@ void OP1AFile::CreateHeaderMetadata()
             timecode_track->setTrackName(TIMECODE_TRACK_NAME);
             timecode_track->setTrackID(901);
             timecode_track->setTrackNumber(0);
-            timecode_track->setEditRate(mEditRate);
-            timecode_track->setOrigin(source_track_origin);
+            mxfRational tc_edit_rate = get_timecode_edit_rate(mFlavour, mFrameRate, mEditRate);
+            int64_t source_tc_duration = convert_timecode_track_value(source_track_duration, mEditRate, tc_edit_rate);
+            int64_t source_tc_origin = convert_timecode_track_value(source_track_origin, mEditRate, tc_edit_rate);
+            timecode_track->setEditRate(tc_edit_rate);
+            timecode_track->setOrigin(source_tc_origin);
 
             // Preface - ContentStorage - SourcePackage - Timecode Track - Sequence
             Sequence *sequence = new Sequence(mHeaderMetadata);
             timecode_track->setSequence(sequence);
             sequence->setDataDefinition(MXF_DDEF_L(Timecode));
-            sequence->setDuration(source_track_duration);
+            sequence->setDuration(source_tc_duration);
 
             // Preface - ContentStorage - SourcePackage - Timecode Track - TimecodeComponent
             TimecodeComponent *timecode_component = new TimecodeComponent(mHeaderMetadata);
             sequence->appendStructuralComponents(timecode_component);
             timecode_component->setDataDefinition(MXF_DDEF_L(Timecode));
-            timecode_component->setDuration(source_track_duration);
+            timecode_component->setDuration(source_tc_duration);
             Timecode sp_start_timecode = mStartTimecode;
-            sp_start_timecode.AddOffset(- source_track_origin, mFrameRate);
+            sp_start_timecode.AddOffset(- source_tc_origin, mFrameRate);
             timecode_component->setRoundedTimecodeBase(sp_start_timecode.GetRoundedTCBase());
             timecode_component->setDropFrame(sp_start_timecode.IsDropFrame());
             timecode_component->setStartTimecode(sp_start_timecode.GetOffset());
@@ -1342,22 +1362,32 @@ void OP1AFile::UpdateTrackMetadata(GenericPackage *package, int64_t origin, int6
         if (!track)
             continue;
 
-        track->setOrigin(origin);
-
         Sequence *sequence = dynamic_cast<Sequence*>(track->getSequence());
         BMX_ASSERT(sequence);
         vector<StructuralComponent*> components = sequence->getStructuralComponents();
+
+        // origin and duration are in the file's edit rate; a timecode track may run at another rate
+        int64_t track_origin = origin;
+        int64_t track_duration = duration;
+        if (components.size() == 1 && dynamic_cast<TimecodeComponent*>(components[0])) {
+            mxfRational tc_edit_rate = get_timecode_edit_rate(mFlavour, mFrameRate, mEditRate);
+            track_origin = convert_timecode_track_value(origin, mEditRate, tc_edit_rate);
+            track_duration = convert_timecode_track_value(duration, mEditRate, tc_edit_rate);
+        }
+
+        track->setOrigin(track_origin);
+
         if (sequence->getDuration() < 0) {
-            sequence->setDuration(duration);
+            sequence->setDuration(track_duration);
             if (components.size() == 1) {
-                components[0]->setDuration(duration);
+                components[0]->setDuration(track_duration);
             } // else it's a Timed Text track which is handled separately
         }
         if (components.size() == 1) {
             TimecodeComponent *timecode_component = dynamic_cast<TimecodeComponent*>(components[0]);
             if (timecode_component) {
                 Timecode start_timecode = mStartTimecode;
-                start_timecode.AddOffset(- origin, mFrameRate);
+                start_timecode.AddOffset(- track_origin, mFrameRate);
                 timecode_component->setRoundedTimecodeBase(start_timecode.GetRoundedTCBase());
                 timecode_component->setDropFrame(start_timecode.IsDropFrame());
                 timecode_component->setStartTimecode(start_timecode.GetOffset());

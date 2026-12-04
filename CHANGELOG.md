@@ -26,6 +26,8 @@
 * The Dolby E delivery script has an `audio` profile: a sound-only OP-1A file at the `-f` edit rate, Broadcast Wave elements for unmarked tracks and AES3 elements for marked ones, with `-s UL` for the marked tracks' Sound Essence Coding (`raw2bmx --sound-coding`); with `-e` the data rate must equal the edit rate
 * mxf2raw `-i` lists a sound track's `aes3_non_audio` word length and `sound_coding` label when its descriptor has them; the MXF reader exposes the label as `MXFSoundTrackInfo::sound_coding`
 * Added raw2bmx `--opatom` to write an SMPTE ST 390 OP-Atom file with `-t op1a`: one clip-wrapped sound track, the OP-Atom label, the header metadata and the CBE index table in the header partition, the essence in one body partition, the index table repeated in the footer partition and the primary package set (ST 390 6, 8.2.4, 9.1); `OP1AFile` gains `OP1A_OP_ATOM_FLAVOUR`. The Avid OP-Atom writer (`-t avid`) is unchanged
+* The timecode tracks of an OP-Atom file (`raw2bmx --opatom`) run at the timecode frame rate instead of the sound sample rate, with their duration and origin converted (ST 377-1 timecode component, rounded timecode base); before, a 2 s file at 25 fps showed a timecode duration of 96000 frames. Other OP-1A files are unchanged
+* The Dolby E delivery script takes an `ed2` profile (Dolby Atmos over Dolby E): a 4-channel WAVE holding the AES1 and AES2 pairs becomes two OP-Atom files, `<name>_AES1.mxf` and `<name>_AES2.mxf`, each one 2-channel AES3 non-audio track with the Dolby E sound coding label (`raw2bmx -t op1a --opatom`). It wraps an already-encoded carrier; the ED2 payload is not public
 
 ### Bug fixes
 

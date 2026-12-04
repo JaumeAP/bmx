@@ -16,6 +16,31 @@ calls it.
 
 `op1a-hd` and `xavc-hd` need a 24-bit WAVE; so does any profile with `-R`.
 
+## ED2 (Dolby Atmos over Dolby E)
+
+```sh
+dolby_e_delivery.sh ed2 -o OUTPUT.mxf -a AUDIO.wav -b BITS [-r RAW2BMX] [-n]
+```
+
+`ed2` has no video. `AUDIO.wav` is a 4-channel, 48 kHz WAVE that holds the two AES3 pairs of an ED2 carrier: channels
+1-2 are AES1 and channels 3-4 are AES2. The script writes two SMPTE ST 390 OP-Atom files, `OUTPUT_AES1.mxf` and
+`OUTPUT_AES2.mxf` (`OUTPUT` must end in `.mxf`). ST 390 allows one essence track per OP-Atom file, so each pair goes
+in its own companion file as one 2-channel sound track, marked AES3 non-audio (`--aes3-non-audio BITS`) with the
+Dolby E sound coding label `urn:smpte:ul:060e2b34.04010101.04020202.03021c00` (`--sound-coding`). `-b` is required
+and must not exceed the WAVE word length. `-v`, `-f`, `-m`, `-e`, `-s`, `-g`, `-t` and `-R` are refused.
+
+The Dolby ED2 technology brief says an ED2 stream has two substreams, Substream-1 on AES3 channels 1/2 and
+Substream-2 on channels 3/4; this is the AES1/AES2 split the script uses. The brief says nothing about MXF, so the
+choice of two OP-Atom files rests on ST 390 (one essence track per file) and on the Dolby E repository. The ED2
+payload (the pairing of the substreams and its metadata) is not public. The script wraps a carrier that is already
+encoded in the WAVE; it does not encode one, and it does not check that the WAVE holds ST 337 data.
+
+MediaInfo 26.10 reads each output file as `OP-Atom`, `Dolby E`, `Clip (AES)`, 2 channels, 48 kHz, 24 bits. FFmpeg 9.1
+opens each as MXF, operational pattern OP-Atom, 2.000 s, timecode `00:00:00:00`, and decodes `pcm_s24le` 48 kHz 2
+channels: FFmpeg does not read the sound coding label, so it does not report Dolby E. The timecode tracks of an
+OP-Atom file run at the frame rate (`-f`, 25 by default), not at the 48000 sound rate, so MediaInfo reports the last
+frame of a 2 s file as `00:00:01:24`.
+
 ```sh
 dolby_e_delivery.sh hd|op1a-hd|uhd|xavc-hd -o OUTPUT.mxf -v VIDEO -a AUDIO.wav -f RATE [-m TRACKS -b BITS] [options]
 dolby_e_delivery.sh audio -o OUTPUT.mxf -a AUDIO.wav -f RATE [-m TRACKS -b BITS [-s UL]] [options]

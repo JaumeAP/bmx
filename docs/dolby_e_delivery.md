@@ -6,7 +6,7 @@ professional, non-audio, 48 kHz and the given word length (16, 20 or 24). It is 
 clip types. In `raw2bmx` the option applies to the input that follows it, so in a file that mixes PCM and Dolby E
 only the Dolby E tracks carry the mark.
 
-The script [meta/dolby_e_delivery](../meta/dolby_e_delivery/README.md) builds both files below (`hd` and `uhd`; `op1a-hd` and `xavc-hd` are the broadcaster profiles in [broadcaster-delivery-profiles.md](broadcaster-delivery-profiles.md))
+The script [meta/dolby_e_delivery](../meta/dolby_e_delivery/README.md) builds both files below (`hd` and `uhd`; `op1a-hd` and `xavc-hd` are the broadcaster profiles in [broadcaster-delivery-profiles.md](broadcaster-delivery-profiles.md); the `ed2` profile writes the two OP-Atom companion files of a Dolby Atmos over Dolby E (ED2) carrier, see the script README)
 from a video stream and a multichannel WAVE, and with its `audio` profile a sound-only OP-1A file from the WAVE alone,
 to be joined with video later (`bmxtranswrap --group`). Neither the script nor this page assigns tracks: what each
 track carries, and which ones are data, is the caller's choice. Track numbers in the examples are placeholders.
