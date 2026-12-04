@@ -35,6 +35,9 @@ usage: dolby_e_delivery.sh hd|uhd -o OUTPUT.mxf -v VIDEO -a AUDIO.wav -f RATE [o
   -c CHANNELS         channel count of AUDIO.wav when its header cannot be read
   -r RAW2BMX          raw2bmx binary (default: raw2bmx on PATH)
   -n                  print the raw2bmx command instead of running it
+  -R                  RTVE MXF settings (RTVE technical specification of 07/07/2026, sections 1 and 2): colour
+                      metadata (hd: BT.709 primaries, coding equations and transfer; uhd: BT.2020 primaries and
+                      coding equations, HLG transfer) and a 24-bit AUDIO WAVE. Timecode is 00:00:00:00 unless -t says otherwise
 EOF
     exit 2
 }
@@ -86,9 +89,11 @@ dataRate=
 cbgSize=
 timecode=00:00:00:00
 channels=
+bitsPerSample=
 raw2bmx=raw2bmx
 dryRun=0
-while getopts o:v:a:f:m:b:e:g:t:c:r:nh option; do
+rtve=0
+while getopts o:v:a:f:m:b:e:g:t:c:r:nhR option; do
     case ${option} in
         o) output=${OPTARG} ;;
         v) video=${OPTARG} ;;
@@ -102,6 +107,7 @@ while getopts o:v:a:f:m:b:e:g:t:c:r:nh option; do
         c) channels=${OPTARG} ;;
         r) raw2bmx=${OPTARG} ;;
         n) dryRun=1 ;;
+        R) rtve=1 ;;
         *) usage ;;
     esac
 done
@@ -152,7 +158,7 @@ if [ -n "${dataRate}" ]; then
 fi
 
 # Channel count: the fmt chunk's channel field, found by walking the chunk headers of a RIFF, RF64 or BW64 file.
-if [ -z "${channels}" ]; then
+if [ -z "${channels}" ] || [ "${rtve}" -eq 1 ]; then
     magic=$(dd if="${audio}" bs=1 count=4 2>/dev/null)
     case ${magic} in RIFF | RF64 | BW64) ;; *) fail "${audio} is not a WAVE file" ;; esac
     size=$(wc -c <"${audio}" | tr -d ' ')
@@ -161,12 +167,16 @@ if [ -z "${channels}" ]; then
         name=$(dd if="${audio}" bs=1 skip="${at}" count=4 2>/dev/null)
         length=$(od -An -tu4 -j$((at + 4)) -N4 "${audio}" | tr -d ' ')
         if [ "${name}" = "fmt " ]; then
-            channels=$(od -An -tu2 -j$((at + 10)) -N2 "${audio}" | tr -d ' ')
+            [ -n "${channels}" ] || channels=$(od -An -tu2 -j$((at + 10)) -N2 "${audio}" | tr -d ' ')
+            bitsPerSample=$(od -An -tu2 -j$((at + 22)) -N2 "${audio}" | tr -d ' ')
             break
         fi
         at=$((at + 8 + length + length % 2))
     done
     [ -n "${channels}" ] || fail "cannot read the channel count of ${audio}; give it with -c"
+fi
+if [ "${rtve}" -eq 1 ]; then
+    [ "${bitsPerSample}" = 24 ] || fail "-R needs a 24-bit WAVE; ${audio} has ${bitsPerSample:-no fmt chunk} bits"
 fi
 case ${channels} in '' | *[!0-9]* | 0) fail "invalid channel count: ${channels}" ;; *) ;; esac
 if [ "${profile}" = hd ]; then
@@ -205,10 +215,20 @@ while [ "${channel}" -lt "${channels}" ]; do
     channel=$((channel + 1))
 done
 
-# clipOptions is unquoted on purpose: it holds whole options separated by spaces.
+# RTVE colour metadata with -R (RTVE 1.2, 2.1): BT.709 for HD; BT.2020 primaries and HLG transfer for UHD.
+videoColour=
+if [ "${rtve}" -eq 1 ]; then
+    if [ "${profile}" = hd ]; then
+        videoColour="--color-prim bt709 --coding-eq bt709 --transfer-ch bt709"
+    else
+        videoColour="--color-prim bt2020 --coding-eq bt2020 --transfer-ch hlg"
+    fi
+fi
+
+# clipOptions and videoColour are unquoted on purpose: each holds whole options separated by spaces.
 # shellcheck disable=SC2086
 set -- "${raw2bmx}" -t "${clip}" ${clipOptions} -f "${rate}" -y "${timecode}" -o "${output}" --track-map "${map}" \
-    "${videoOption}" "${video}" --wave "${audio}"
+    ${videoColour} "${videoOption}" "${video}" --wave "${audio}"
 if [ "${marked}" != " " ]; then
     set -- "$@" --aes3-non-audio "${bits}" --wave "${audio}"
 fi
