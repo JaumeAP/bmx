@@ -37,7 +37,8 @@ with `0x85` and Channel Status Mode `1` MINIMUM (RDD 32 Annex B).
 To lint the script, `meta/setup-shellcheck-scratch.sh SCRATCH_DIR` installs the official ShellCheck release
 binary (checked against its SHA-256) under `SCRATCH_DIR/tools` and prints its path:
 `"$(meta/setup-shellcheck-scratch.sh "$SCRATCH")" meta/dolby_e_delivery/dolby_e_delivery.sh` gives no warning with
-ShellCheck 0.11.0.
+ShellCheck 0.11.0, even with `-o all`. The `ShellCheck` GitHub workflow runs the same binary with `-o all` on every
+`meta/*.sh` script on each push and pull request.
 
 The script checks the track count against RDD 9 and the track numbers against the channel count; it does not check
 the video or that marked tracks really hold ST 337 data. A Dolby E carrier keeps its own frame rate inside a file of
