@@ -21,7 +21,9 @@ rate and the colour flags. The script does not see the picture content, the loud
 `ed2` is not a broadcaster profile: it carries Dolby Atmos over Dolby E (ED2). ST 390 allows one essence track per
 OP-Atom file, so each AES pair is its own file. The ED2 payload (substream pairing and metadata) is not public: the
 script wraps an already-encoded carrier and does not encode it. Verified only with synthetic data: `mxf2raw --info`
-shows 2 channels, `aes3_non_audio` and the Dolby E sound coding label in each file.
+shows 2 channels, `aes3_non_audio` and the Dolby E sound coding label in each file, and MediaInfo 26.10 reads each
+file as OP-Atom with a Dolby E audio track in clip (AES) wrapping. The Dolby ED2 technology brief confirms two
+substreams on AES3 channels 1/2 and 3/4; it does not cover MXF, so no specification validates the two-file layout.
 
 ## Status per broadcaster
 

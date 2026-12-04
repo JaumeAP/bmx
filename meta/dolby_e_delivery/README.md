@@ -27,9 +27,15 @@ in its own companion file as one 2-channel sound track, marked AES3 non-audio (`
 Dolby E sound coding label `urn:smpte:ul:060e2b34.04010101.04020202.03021c00` (`--sound-coding`). `-b` is required
 and must not exceed the WAVE word length. `-v`, `-f`, `-m`, `-e`, `-g`, `-t` and `-R` are refused.
 
-The ED2 payload (the pairing of the primary and expansion substreams and its metadata) is not public. The script wraps
-a carrier that is already encoded in the WAVE; it does not encode one, and it does not check that the WAVE holds
-ST 337 data.
+The Dolby ED2 technology brief says an ED2 stream has two substreams, Substream-1 on AES3 channels 1/2 and
+Substream-2 on channels 3/4; this is the AES1/AES2 split the script uses. The brief says nothing about MXF, so the
+choice of two OP-Atom files rests on ST 390 (one essence track per file) and on the Dolby E repository. The ED2
+payload (the pairing of the substreams and its metadata) is not public. The script wraps a carrier that is already
+encoded in the WAVE; it does not encode one, and it does not check that the WAVE holds ST 337 data.
+
+MediaInfo 26.10 reads each output file as `OP-Atom`, `Dolby E`, `Clip (AES)`, 2 channels, 48 kHz, 24 bits. It reports
+the timecode track's last frame as `01:03:59:24` for a 2 s file, which is the sound sample count read as frames at
+25 fps; plain `raw2bmx -t op1a --clip-wrap` with a sound track shows the same, so it is not specific to `ed2`.
 
 ```sh
 dolby_e_delivery.sh hd|op1a-hd|uhd|xavc-hd -o OUTPUT.mxf -v VIDEO -a AUDIO.wav -f RATE [-m TRACKS -b BITS] [options]
