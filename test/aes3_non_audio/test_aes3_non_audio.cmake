@@ -95,6 +95,30 @@ elseif(AES3_TEST STREQUAL "raw2bmx_rdd9")
     expect_count(${prefix}.mxf "${fixed_mode}" 2 "FIXED channel status mode")
     expect_count(${prefix}.mxf "000000010000001885" 2 "RDD 9 PCM channel status")
 
+elseif(AES3_TEST STREQUAL "raw2bmx_rdd9_ard_zdf_hdf")
+    # ARD_ZDF_HDF01a v1.1: every audio track has Channel Status Mode 2 STANDARD with one entry; PCM 85 00 04 and CRCC
+    # 0x60, Dolby E 83 00 04 and CRCC 0x39 whatever the word length; the Dolby E label is written in this RDD 9
+    # profile.
+    run_command(${CREATE_TEST_ESSENCE} -t 14 -d 24 ${prefix}_video)
+    set(label "060e2b34040101010402020203021c00")
+    foreach(bits 16 20)
+        run_command(${RAW2BMX} --regtest -t rdd9 --ard-zdf-hdf -f 25 -o ${prefix}_${bits}.mxf
+            --mpeg2lg_422p_hl_1080i ${prefix}_video
+            -q 24 --pcm ${prefix}_audio
+            -q 24 --pcm ${prefix}_audio
+            -q 24 --aes3-non-audio ${bits} --sound-coding urn:smpte:ul:060e2b34.04010101.04020202.03021c00
+                --pcm ${prefix}_audio
+            -q 24 --aes3-non-audio ${bits} --sound-coding urn:smpte:ul:060e2b34.04010101.04020202.03021c00
+                --pcm ${prefix}_audio
+        )
+        string(REPEAT "00" 20 zeros)
+        expect_count(${prefix}_${bits}.mxf "0000000100000018830004${zeros}39" 2 "ARD ZDF Dolby E channel status")
+        expect_count(${prefix}_${bits}.mxf "0000000100000018850004${zeros}60" 2 "ARD ZDF PCM channel status")
+        expect_count(${prefix}_${bits}.mxf "000000010000000102" 4 "STANDARD channel status mode")
+        expect_count(${prefix}_${bits}.mxf "${fixed_mode}" 0 "FIXED channel status mode")
+        expect_count(${prefix}_${bits}.mxf "0010${label}" 2 "Dolby E Sound Essence Coding")
+    endforeach()
+
 elseif(AES3_TEST STREQUAL "bmxtranswrap")
     # A marked track keeps its mark and word length; --aes3-non-audio marks every track.
     run_command(${RAW2BMX} --regtest -t op1a -f 25 -o ${prefix}_input.mxf
@@ -356,6 +380,57 @@ elseif(AES3_TEST STREQUAL "delivery_audio")
             OUTPUT_QUIET ERROR_VARIABLE err RESULT_VARIABLE ret)
         if(ret EQUAL 0 OR NOT err MATCHES "${expected}")
             message(FATAL_ERROR "${profile} ${parts} was not refused with '${expected}' (${ret}): ${err}")
+        endif()
+    endforeach()
+
+elseif(AES3_TEST STREQUAL "delivery_ard")
+    # The delivery script's ARD ZDF profiles. ard-hdf: an RDD 9 file with the ARD ZDF HDF settings, BT.709, the PCM
+    # and Dolby E channel status of ARD_ZDF_HDF01a v1.1 and the Dolby E label on the marked tracks, with 8 (HDF01a) or
+    # 16 (HDF01b) tracks at 25 fps. ard-xdf: the raw2bmx command only (no XAVC Long GOP test essence here), and its
+    # refusals.
+    set(script "${TEST_SOURCE_DIR}/../../meta/dolby_e_delivery/dolby_e_delivery.sh")
+    set(label "060e2b34040101010402020203021c00")
+    string(REPEAT "00" 20 zeros)
+    run_command(${CREATE_TEST_ESSENCE} -t 14 -d 24 ${prefix}_video)
+    set(pcm8)
+    foreach(channel RANGE 1 8)
+        list(APPEND pcm8 -q 24 --pcm ${prefix}_audio)
+    endforeach()
+    run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}_8.wav ${pcm8})
+    run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}_16.wav ${pcm8} ${pcm8})
+    run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}_4.wav
+        -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio)
+
+    file(REMOVE ${prefix}_hdf01a.mxf ${prefix}_hdf01b.mxf)
+    run_command(sh ${script} ard-hdf -r ${RAW2BMX} -o ${prefix}_hdf01a.mxf -v ${prefix}_video -a ${prefix}_8.wav -f 25
+        -m 7-8 -b 20)
+    expect_count(${prefix}_hdf01a.mxf "0000000100000018830004${zeros}39" 2 "ARD ZDF Dolby E channel status")
+    expect_count(${prefix}_hdf01a.mxf "0000000100000018850004${zeros}60" 6 "ARD ZDF PCM channel status")
+    expect_count(${prefix}_hdf01a.mxf "0010${label}" 2 "Dolby E Sound Essence Coding")
+    run_command(sh ${script} ard-hdf -r ${RAW2BMX} -o ${prefix}_hdf01b.mxf -v ${prefix}_video -a ${prefix}_16.wav -f 25)
+    expect_count(${prefix}_hdf01b.mxf "0000000100000018850004${zeros}60" 16 "ARD ZDF PCM channel status, 16 tracks")
+
+    execute_process(COMMAND sh ${script} ard-xdf -n -r ${RAW2BMX} -o ${prefix}_xdf.mxf -v ${prefix}_video
+        -a ${prefix}_16.wav -f 50
+        OUTPUT_VARIABLE dry ERROR_VARIABLE err RESULT_VARIABLE ret)
+    if(NOT ret EQUAL 0 OR NOT dry MATCHES "-t op1a --ard-zdf-xdf -f 50/1 [^\n]*--avc_high_422 ")
+        message(FATAL_ERROR "ard-xdf -n (${ret}): ${dry}${err}")
+    endif()
+
+    foreach(case
+            "ard-hdf;-a;${prefix}_8.wav;-f;50|ard-hdf runs at 25 fps"
+            "ard-hdf;-a;${prefix}_4.wav;-f;25|ard-hdf takes 8"
+            "ard-hdf;-a;${prefix}_8.wav;-f;25;-R|-R does not apply to the ARD ZDF profiles"
+            "ard-xdf;-a;${prefix}_16.wav;-f;25|ard-xdf runs at 50 fps"
+            "ard-xdf;-a;${prefix}_8.wav;-f;50|ard-xdf takes 16 audio tracks"
+            "ard-xdf;-a;${prefix}_16.wav;-f;50;-m;1-2;-b;20|ard-xdf carries PCM tracks only")
+        string(REPLACE "|" ";" parts "${case}")
+        list(GET parts -1 message_text)
+        list(REMOVE_AT parts -1)
+        execute_process(COMMAND sh ${script} ${parts} -n -r ${RAW2BMX} -o ${prefix}_refused.mxf -v ${prefix}_video
+            OUTPUT_QUIET ERROR_VARIABLE err RESULT_VARIABLE ret)
+        if(ret EQUAL 0 OR NOT err MATCHES "${message_text}")
+            message(FATAL_ERROR "not refused as expected (${ret}): ${parts}: ${err}")
         endif()
     endforeach()
 
