@@ -22,8 +22,8 @@ rate and the colour flags. The script does not see the picture content, the loud
 OP-Atom file, so each AES pair is its own file. The ED2 payload (substream pairing and metadata) is not public: the
 script wraps an already-encoded carrier and does not encode it. Verified only with synthetic data: `mxf2raw --info`
 shows 2 channels, `aes3_non_audio` and the Dolby E sound coding label in each file, and MediaInfo 26.10 reads each
-file as OP-Atom with a Dolby E audio track in clip (AES) wrapping. The Dolby ED2 technology brief confirms two
-substreams on AES3 channels 1/2 and 3/4; it does not cover MXF, so no specification validates the two-file layout.
+file as OP-Atom with a Dolby E audio track in clip (AES) wrapping. No specification covers ED2 in MXF, so none
+validates the two-file layout; what is known about ED2 is kept in the Dolby E repository, `docs/dolby-e-in-mxf.md`.
 
 ## Status per broadcaster
 
