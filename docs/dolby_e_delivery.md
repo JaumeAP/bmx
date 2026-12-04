@@ -23,7 +23,7 @@ What `--aes3-non-audio` writes in the AES3 audio descriptor of each marked track
 | Essence element type (key byte 15) | `03h` AES3 frame-wrapped (`04h` clip-wrapped) | ST 382 Table 1 |
 | Channel Status Mode (`3D10`) | `3` FIXED, one entry per channel | ST 382 9.3.5 Table 4 |
 | Fixed Channel Status Data (`3D11`) | 24 bytes per channel, below | ST 382 Annex A |
-| Byte 0 | `0x83`: bit 0 professional, bit 1 non-audio, bits 2-4 `000`, bit 5 `0` locked, bits 6-7 `01` 48 kHz | ST 337 6.2; EBU Tech 3250 byte 0 |
+| Byte 0 | `0x83` locked, `0xA3` unlocked: bit 0 professional, bit 1 non-audio, bits 2-4 `000`, bit 5 the Locked property (`0` locked, the default; `1` with `--locked false`), bits 6-7 `01` 48 kHz | ST 337 6.2; ST 382 Table 5; EBU Tech 3250 byte 0 |
 | Byte 2 | `0x08` 16 bits, `0x28` 20 bits, `0x2C` 24 bits | ST 337 6.2; EBU Tech 3250 byte 2 |
 | Bytes 1, 3-22 | `0` | ST 337 6.2 (undefined bits recommended `0`) |
 | Byte 23 | CRCC, x^8 + x^4 + x^3 + x^2 + 1 preset to ones, bit 0 first | ST 337 6.2; EBU Tech 3250 Appendix 1 |
