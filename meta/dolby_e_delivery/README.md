@@ -34,6 +34,11 @@ carry the channel status byte `0x85` (professional, audio, 48 kHz) and marked on
 length. The `uhd` profile passes `--aes-3`, so the same holds there: every track is an AES3 element, PCM tracks
 with `0x85` and Channel Status Mode `1` MINIMUM (RDD 32 Annex B).
 
+To lint the script, `meta/setup-shellcheck-scratch.sh SCRATCH_DIR` installs the official ShellCheck release
+binary (checked against its SHA-256) under `SCRATCH_DIR/tools` and prints its path:
+`"$(meta/setup-shellcheck-scratch.sh "$SCRATCH")" meta/dolby_e_delivery/dolby_e_delivery.sh` gives no warning with
+ShellCheck 0.11.0.
+
 The script checks the track count against RDD 9 and the track numbers against the channel count; it does not check
 the video or that marked tracks really hold ST 337 data. A Dolby E carrier keeps its own frame rate inside a file of
 twice that rate. Background and findings: [docs/dolby_e_delivery.md](../../docs/dolby_e_delivery.md).
