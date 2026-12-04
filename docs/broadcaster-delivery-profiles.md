@@ -18,6 +18,7 @@ rate and the colour flags. The script does not see the picture content, the loud
 | `xavc-hd` | `op1a` with AVC High 4:2:2 Intra 1920x1080 (XAVC HD Intra class 100); `-g` required | exactly 10 tracks; 48 kHz, 24 bits; 25 or 50 fps | always: BT.709 |
 | `ard-hdf` | `rdd9 --ard-zdf-hdf`: XDCAM HD422, MPEG-2 422P@HL 1080i/25 (ARD_ZDF_HDF01a/b) | 8 or 16 tracks; 48 kHz, 24 bits; Dolby E tracks get the profile's channel status and label | always: BT.709 |
 | `ard-xdf` | `op1a --ard-zdf-xdf`: AVC High 4:2:2 (XAVC Long GOP) 1080p50 (ARD_ZDF_XDF01) | 16 PCM tracks; 48 kHz, 24 bits | none |
+| `as11-dpp` | `as11op1a`: AVC-Intra Class 100 1080i/25 (AMWA AS-11 UK DPP HD) | exactly 4 or 16 PCM tracks; 48 kHz, 24 bits | none |
 | `ed2` | no video; two ST 390 OP-Atom files (`op1a --opatom`), `_AES1` and `_AES2` | 4-channel WAVE split in two 2-channel AES3 non-audio pairs; 48 kHz | none |
 
 `ed2` is not a broadcaster profile: it carries Dolby Atmos over Dolby E (ED2). ST 390 allows one essence track per
@@ -36,7 +37,7 @@ validates the two-file layout; what is known about ED2 is kept in the Dolby E re
 | TV 2 Denmark technical specifications for delivery, 2024, section 5.2 (1080p50) | `xavc-hd` | OP1a; XAVC HD Intra class 100 (AVC High 4:2:2 Intra) at 1920x1080; BT.709 colour; 48 kHz; 24-bit WAVE; exactly 10 tracks; 25 or 50 fps; `-g` required | The coded frame size for the CBG operating point. It is not in this repository or in the converted specification, so `-g` must be taken from the XAVC specification and must not be guessed. Also not verified: the package-level timecode tracks the specification requires |
 | ARD_ZDF_HDF01a v1.1 (IRT, June 2015) and HDF01b | `ard-hdf` | RDD 9 with `--ard-zdf-hdf`; 25 fps; 8 or 16 tracks; 48 kHz; 24-bit WAVE; BT.709; Channel Status Mode 2 with `85 00 04 ... 60` (PCM) and `83 00 04 ... 39` (Dolby E); the Dolby E label on marked tracks | The track allocation of the ARD/ZDF/ORF production guideline (2.4.2); the video bit rate (50 Mbit/s) and GOP rules; HDF01b needs prior agreement with the broadcaster |
 | ARD_ZDF_XDF01 (IRT) | `ard-xdf` | OP1a with `--ard-zdf-xdf`; 50 fps; 16 PCM tracks; 48 kHz; 24-bit WAVE | Not read: the XDF01 document was not available. Only the profile list (XAVC Long GOP 50 Mbit/s 1080p50, 16 PCM tracks) was used |
-| Channel 4 DPP programme delivery, version 5.2 (AS-11 UK DPP) | none | Not analysed | A separate AS-11 wrapper, not the Dolby E delivery script. bmx has an AS-11 helper (`AS11Helper`); this specification was not checked against it |
+| AMWA AS-11 UK DPP HD (asked by Channel 4, ITV, Channel 5 and STV; Channel 4 programme delivery version 5.2) | `as11-dpp` | `as11op1a`; AVC-Intra Class 100 1080i/25; 48 kHz; 24-bit WAVE; exactly 4 or 16 tracks; AS-11 Core, UK DPP and segmentation files required; ShimName `UK DPP HD`; no Dolby E tracks | The metadata content and the audio layout against `AudioTrackLayout`; Dolby E metadata in VANC (ST 436), which the script does not pass; the Channel 4 document itself was not read |
 | EBU R 123 (audio track allocation for file exchange) | none | Not applicable | Reference only; not read in this revision |
 
 ## Verification
