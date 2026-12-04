@@ -129,8 +129,10 @@ equals the decode of the source WAVE, except at the end, where the file is cut t
     the User Date (CP tag `0x81`);
   * at 50p and 59.94p the timecode runs at half the frame rate, and the field mark is set on the second frame of
     each pair;
-  * the Package Metadata Set is empty, where RDD 32 5.3.4 recommends ("should") a Body UMID and requires decoders
-    to accept an empty set;
+  * the Package Metadata Set holds one block, the Body UMID (RDD 32 5.3.4): CP tag `0x83`, length 64, an extended
+    UMID whose basic part is the material package UMID with the length byte `0x33` (SMPTE ST 330), followed by a
+    zero Source Pack. SMPTE ER 0998 4.5.3.3 recommends the material package UMID as the basic part and allows a
+    zero Source Pack;
   * the whole item fills one KAG of 512 bytes.
 * A Dolby E carrier keeps its own frame rate inside a file of twice that rate (see the table above). Wrapping from
   WAVE with `raw2bmx` and joining an audio-only MXF file with `bmxtranswrap --group` both work.

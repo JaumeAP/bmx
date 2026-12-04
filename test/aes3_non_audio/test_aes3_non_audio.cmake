@@ -222,6 +222,30 @@ elseif(AES3_TEST STREQUAL "raw2bmx_op1a_rdd32")
     status_pattern(20 status)
     expect_count(${prefix}.mxf "${status}" 1 "20-bit non-audio channel status")
     expect_count(${prefix}.mxf "${fixed_mode}" 1 "FIXED channel status mode")
+    # Package Metadata Set with one block (key byte 16 = 01, length 0x43): CP tag 0x83, length 64, an extended UMID
+    # (length byte 0x33) with a zero Source Pack (RDD 32 5.3.4); its basic part is the material package UMID.
+    # (--regtest makes deterministic UMIDs, so the label is not checked.)
+    set(body_umid_set "060e2b34024301010d0103010401020183000043830040")
+    expect_count(${prefix}.mxf "${body_umid_set}" 24 "Package Metadata Sets with a Body UMID")
+    file(READ ${prefix}.mxf content HEX)
+    string(FIND "${content}" "${body_umid_set}" set_at)
+    string(LENGTH "${body_umid_set}" set_prefix_len)
+    # The UMID follows: 12-byte label, length byte, 19 bytes, 32-byte Source Pack.
+    math(EXPR umid_at "${set_at} + ${set_prefix_len}")
+    string(SUBSTRING "${content}" ${umid_at} 128 body_umid)
+    string(SUBSTRING "${body_umid}" 0 24 umid_label)
+    string(SUBSTRING "${body_umid}" 24 2 umid_length)
+    string(SUBSTRING "${body_umid}" 26 38 umid_number)
+    string(SUBSTRING "${body_umid}" 64 64 source_pack)
+    string(REPEAT "00" 32 zero_source_pack)
+    # The same label and numbers in the header metadata, before the first system item (the length byte is not
+    # compared: --regtest leaves it 00 in the package UMIDs).
+    string(SUBSTRING "${content}" 0 ${set_at} header)
+    string(REGEX MATCH "${umid_label}[0-9a-f][0-9a-f]${umid_number}" basic_umid "${header}")
+    if(NOT umid_length STREQUAL "33" OR
+            NOT source_pack STREQUAL zero_source_pack OR NOT basic_umid)
+        message(FATAL_ERROR "Body UMID ${body_umid}: not the material package UMID as an extended UMID")
+    endif()
 
 elseif(AES3_TEST STREQUAL "raw2bmx_op1a_rdd32_50p")
     # At 50p the system item's timecode (User Date, CP tag 0x81, SMPTE ST 12 in ST 331 order) runs at 25 and the

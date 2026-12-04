@@ -58,11 +58,15 @@ using namespace mxfpp;
 
 
 static const mxfKey MXF_EE_K(EmptyPackageMetadataSet) = MXF_SDTI_CP_PACKAGE_METADATA_KEY(0x00);
+// The last key byte is the number of metadata blocks in the set (SMPTE RDD 32 5.3.4)
+static const mxfKey MXF_EE_K(BodyUMIDPackageMetadataSet) = MXF_SDTI_CP_PACKAGE_METADATA_KEY(0x01);
 
 static const uint32_t SYSTEM_ITEM_TRACK_INDEX = (uint32_t)(-1);
 static const uint32_t SYSTEM_ITEM_METADATA_PACK_SIZE = 7 + 16 + 17 + 17;
 static const uint32_t NA_SYSTEM_ITEM_SIZE = mxfKey_extlen + FW_ESS_ELEMENT_LLEN + SYSTEM_ITEM_METADATA_PACK_SIZE +
                                             mxfKey_extlen + FW_ESS_ELEMENT_LLEN;
+// One metadata block: CP tag 0x83 (UMID), a 2-byte length and a 64-byte extended UMID (SMPTE RDD 32 5.3.4)
+static const uint32_t BODY_UMID_BLOCK_SIZE = 1 + 2 + 64;
 
 
 
@@ -300,14 +304,22 @@ void OP1AContentPackageElementData::Reset(int64_t new_position)
 OP1AContentPackage::OP1AContentPackage(File *mxf_file, OP1AIndexTable *index_table, uint32_t kag_size, uint8_t min_llen,
                                        bool have_system_item, bool have_user_timecode, Rational frame_rate,
                                        uint8_t sys_meta_item_flags, vector<OP1AContentPackageElement*> elements,
-                                       int64_t position, Timecode start_timecode, bool field_mark)
+                                       int64_t position, Timecode start_timecode, bool field_mark,
+                                       const mxfUMID *body_umid)
 {
     mMXFFile = mxf_file;
     mIndexTable = index_table;
     mFrameWrapped = true;
     mHaveSystemItem = have_system_item;
+    mHaveBodyUMID = have_system_item && body_umid;
+    if (mHaveBodyUMID)
+      mBodyUMID = *body_umid;
+    else
+      memset(&mBodyUMID, 0, sizeof(mBodyUMID));
     if (have_system_item) {
-      mSystemItemSize = (uint32_t)get_kag_aligned_size(NA_SYSTEM_ITEM_SIZE, kag_size, min_llen);
+      mSystemItemSize = (uint32_t)get_kag_aligned_size(NA_SYSTEM_ITEM_SIZE +
+                                                           (mHaveBodyUMID ? BODY_UMID_BLOCK_SIZE : 0),
+                                                       kag_size, min_llen);
 
       // system metadata bitmap = 0x5c
       // b7 = 0 (FEC not used)
@@ -485,11 +497,26 @@ void OP1AContentPackage::WriteSystemItem()
     encode_smpte_timecode(user_timecode, mFieldMark, &ts_bytes[1], sizeof(ts_bytes) - 1);
     BMX_CHECK(mMXFFile->write(ts_bytes, sizeof(ts_bytes)) == sizeof(ts_bytes));
 
-    // empty Package Metadata Set
-    mMXFFile->writeFixedKL(&MXF_EE_K(EmptyPackageMetadataSet), FW_ESS_ELEMENT_LLEN, 0);
+    uint32_t written_size = NA_SYSTEM_ITEM_SIZE;
+    if (mHaveBodyUMID) {
+        // Package Metadata Set with the Body UMID (SMPTE RDD 32 5.3.4): the material package's basic UMID with the
+        // length byte 0x33 of an extended UMID (SMPTE ST 330), followed by a zero Source Pack
+        mMXFFile->writeFixedKL(&MXF_EE_K(BodyUMIDPackageMetadataSet), FW_ESS_ELEMENT_LLEN, BODY_UMID_BLOCK_SIZE);
+        mMXFFile->writeUInt8(0x83);
+        mMXFFile->writeUInt16(64);
+        unsigned char umid_bytes[64];
+        memset(umid_bytes, 0, sizeof(umid_bytes));
+        memcpy(umid_bytes, &mBodyUMID, sizeof(mBodyUMID));
+        umid_bytes[12] = 0x33;
+        BMX_CHECK(mMXFFile->write(umid_bytes, sizeof(umid_bytes)) == sizeof(umid_bytes));
+        written_size += BODY_UMID_BLOCK_SIZE;
+    } else {
+        // empty Package Metadata Set
+        mMXFFile->writeFixedKL(&MXF_EE_K(EmptyPackageMetadataSet), FW_ESS_ELEMENT_LLEN, 0);
+    }
 
-    if (mSystemItemSize > NA_SYSTEM_ITEM_SIZE)
-        mMXFFile->writeFill(mSystemItemSize - NA_SYSTEM_ITEM_SIZE);
+    if (mSystemItemSize > written_size)
+        mMXFFile->writeFill(mSystemItemSize - written_size);
 }
 
 void OP1AContentPackage::CompleteWrite()
@@ -516,6 +543,8 @@ OP1AContentPackageManager::OP1AContentPackageManager(File *mxf_file, OP1AIndexTa
     mHaveInputUserTimecode = false;
     mSysMetaItemFlags = 0;
     mFieldMark = false;
+    mHaveBodyUMID = false;
+    memset(&mBodyUMID, 0, sizeof(mBodyUMID));
     mPosition = 0;
 }
 
@@ -553,6 +582,12 @@ void OP1AContentPackageManager::SetClipWrapped(bool enable)
 void OP1AContentPackageManager::SetFieldMark(bool enable)
 {
     mFieldMark = enable;
+}
+
+void OP1AContentPackageManager::SetBodyUMID(mxfUMID body_umid)
+{
+    mHaveBodyUMID = true;
+    mBodyUMID = body_umid;
 }
 
 void OP1AContentPackageManager::RegisterSystemItem()
@@ -806,7 +841,8 @@ size_t OP1AContentPackageManager::CreateContentPackage()
         BMX_CHECK(mContentPackages.size() < MAX_CONTENT_PACKAGES);
         mContentPackages.push_back(new OP1AContentPackage(mMXFFile, mIndexTable, mKAGSize, mMinLLen, mHaveSystemItem,
                                                           mHaveInputUserTimecode, mFrameRate, mSysMetaItemFlags,
-                                                          mElements, mPosition + cp_index, mStartTimecode, mFieldMark));
+                                                          mElements, mPosition + cp_index, mStartTimecode, mFieldMark,
+                                                          mHaveBodyUMID ? &mBodyUMID : 0));
     } else {
         mContentPackages.push_back(mFreeContentPackages.back());
         mFreeContentPackages.pop_back();
