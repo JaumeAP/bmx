@@ -1,33 +1,64 @@
 # Broadcaster delivery profiles
 
-This page maps the MXF delivery specifications of several broadcasters to the profiles bmx can produce. It is a
-summary written for this repository: it quotes no specification text. The specifications themselves are kept
-outside the repository, because they belong to their publishers.
+This page maps the MXF delivery specifications of several broadcasters to the profiles of the Dolby E delivery
+script (`meta/dolby_e_delivery`). It is a summary written for this repository: it quotes no specification text. The
+specifications themselves are kept outside the repository, because they belong to their publishers.
 
-Each row gives the rule that matters for the MXF file, whether bmx supports it today, and what is missing.
+Each row gives the rule that matters for the MXF file, whether the script meets it, and what is left to the caller or
+to a later change. The checks cover what the script can see: the container, the WAVE header, the track count, the frame
+rate and the colour flags. The script does not see the picture content, the loudness, or the Dolby E metadata.
 
-## Status
+## Profiles
 
-| Broadcaster and specification | Wrapper and video | Audio | Colour | bmx status |
-|---|---|---|---|---|
-| CBC Program Delivery, version 8 (January 2026), section 8.4 | MXF OP1a (SMPTE ST 378:2004); XDCAM HD422 50 Mbps preferred | Linear PCM, 24 bits, 48 kHz; track 1 left, track 2 right | BT.709 (HD) | Supported. `hd` profile with a two-channel WAVE and `-R`. No Dolby E is needed. |
-| BSkyB Communications specification, version 1.0 | MXF OP1a; HD CAM SR tape and file delivery | 48 kHz, 24 bits. Tape: tracks 1-2 stereo, 3-4 Dolby E 5.1 main mix, 5-6 Dolby E 5.1 M&E, 7-8 Dolby E 5.1 sync sound, 9-10 Dolby E 5.1 music, 11-12 stereo narration. Dolby E dialnorm -23 dB | Not stated in the converted text | Not supported. RDD 9 (`hd`) accepts only 2, 4 or 8 tracks, so 12 tracks is refused. A 12-track XDCAM HD422 OP1a file needs a profile bmx does not have. |
-| TV 2 Denmark technical specifications for delivery, 2024, section 5.1 | MXF OP1a; XAVC HD Intra class 100 CBG for HD; XDCAM HD422 long GOP allowed only by exception (interlaced is being phased out) | 24 bits. 10 discrete mono tracks in AES groups: 1-2 stereo Lt/Rt, 3-8 5.1 (or M&E on 3-4 for interlaced), 9-10 M&E. No Dolby E in this version | BT.709 (HD); HLG BT.2100 for HDR | Not supported. The `hd` and `uhd` profiles do not produce XAVC HD Intra class 100 CBG. The frame size for that class is not in the converted text. |
-| Channel 4 DPP programme delivery, version 5.2 (AS-11 UK DPP) | AS-11 MXF | Not analysed | Not analysed | Out of scope of the Dolby E delivery script. bmx has an AS-11 helper (`AS11Helper`); this specification was not checked against it. |
-| EBU R 123 (audio track allocation for file exchange) | Not applicable | Track allocation for 2 to 16 tracks | Not applicable | Reference only. Not read in this revision. |
+| Profile | Clip and video | Audio | Colour metadata |
+|---|---|---|---|
+| `hd` | `rdd9`: XDCAM HD422, MPEG-2 422P@HL 1080i, OP1a | 2, 4 or 8 tracks (RDD 9); 48 kHz | with `-R` only: BT.709 |
+| `op1a-hd` | `op1a`: XDCAM HD422, MPEG-2 422P@HL 1080i, OP1a (not RDD 9) | any number of tracks; 48 kHz, 24 bits | with `-R` only: BT.709 |
+| `uhd` | `op1a` with AVC High 4:2:2 Intra (XAVC Intra, RDD 32 structure) | any number of tracks; 48 kHz | with `-R` only: BT.2020, HLG |
+| `xavc-hd` | `op1a` with AVC High 4:2:2 Intra 1920x1080 (XAVC HD Intra class 100); `-g` required | exactly 10 tracks; 48 kHz, 24 bits; 25 or 50 fps | always: BT.709 |
+
+## Status per broadcaster
+
+| Broadcaster and specification | Profile | What the script checks | What the caller or a later change must supply |
+|---|---|---|---|
+| CBC Program Delivery, version 8 (January 2026), section 8.4 | `hd` with `-R` | OP1a; XDCAM HD422 (RDD 9); 2 tracks (track 1 left, track 2 right); 48 kHz; 24-bit WAVE; BT.709 colour; frame rate 24000/1001, 25 or 30000/1001 | Pass `-R`: without it the 24-bit check and the BT.709 flags are not applied. The specification accepts 23.976p, 25i, 25p, 29.97p and 29.97i; the script accepts the 1000/1001 and 25 rates of RDD 9 only. The CBC file rate and bit rate (50 Mbps preferred) are not checked |
+| BSkyB Communications specification, version 1.0 | `op1a-hd` | OP1a; 48 kHz; 24-bit WAVE; any track count (12 in the tape layout, with Dolby E on tracks 3-10 marked with `-m 3-10 -b 20 -e 25`) | The Dolby E carrier itself (dialnorm -23 dB, metadata settings of Appendix 4); loudness to EBU R 128 within 2 dB; the SMPTE 436 track carrying the VANC SMPTE 2020 metadata, which `raw2bmx --anc` can write from raw ST 436 data but the script does not pass; the colour metadata is not stated in the converted text |
+| TV 2 Denmark technical specifications for delivery, 2024, section 5.2 (1080p50) | `xavc-hd` | OP1a; XAVC HD Intra class 100 (AVC High 4:2:2 Intra) at 1920x1080; BT.709 colour; 48 kHz; 24-bit WAVE; exactly 10 tracks; 25 or 50 fps; `-g` required | The coded frame size for the CBG operating point. It is not in this repository or in the converted specification, so `-g` must be taken from the XAVC specification and must not be guessed. Also not verified: the package-level timecode tracks the specification requires |
+| Channel 4 DPP programme delivery, version 5.2 (AS-11 UK DPP) | none | Not analysed | A separate AS-11 wrapper, not the Dolby E delivery script. bmx has an AS-11 helper (`AS11Helper`); this specification was not checked against it |
+| EBU R 123 (audio track allocation for file exchange) | none | Not applicable | Reference only; not read in this revision |
+
+## Verification
+
+The profiles were run with a `raw2bmx` built from this tree (CMake 4.5.1, Release) on synthetic essence from the bmx
+test generator `create_test_essence`. The test input is not broadcaster material.
+
+1. `hd`, 2 tracks with `-R`: written, 3 tracks in `mxf2raw --info` (1 picture, 2 sound).
+2. `hd`, 12 tracks: refused by the script (RDD 9 takes 2, 4 or 8).
+3. `hd`, 8 tracks with tracks 3-8 marked: written, marked tracks show `aes3_non_audio: 20`.
+4. `op1a-hd`, 12 tracks with tracks 3-10 marked and `-R`: written, 13 tracks.
+5. `op1a-hd` and `xavc-hd` with a 16-bit WAVE: refused.
+6. `xavc-hd` without `-g`: refused. With `-g 1`: refused by `raw2bmx` (frame larger than the coded size).
+   With `-g 4000000`: written.
+7. `xavc-hd` with 2 tracks, with 30000/1001 fps, or with a 44.1 kHz WAVE: refused. `hd` and `uhd` with 44.1 kHz:
+   refused.
+8. `hd` with and without `-R`: `mxf2raw --info` shows the same fields. `mxf2raw` does not print the colour fields, so the
+   BT.709 flags are verified only in the `raw2bmx` command line, not in the file.
+9. ShellCheck 0.11.0 with `-o all`: no warning.
+
+## What is missing
+
+1. The XAVC HD Intra class 100 CBG frame size (TV 2 Denmark). Without it `xavc-hd` cannot produce a conforming file.
+2. Dolby E metadata and loudness (BSkyB). These belong to the Dolby E encoder and the programme, not to the script.
+3. The SMPTE 436 ancillary track (BSkyB). `raw2bmx --anc` needs raw ST 436 data; the script does not take it.
+4. The package timecode tracks (CBC, TV 2 Denmark). The start timecode is set with `-t`; the timecode tracks were not
+   confirmed in the file.
+5. AS-11 UK DPP (Channel 4). A separate wrapper.
 
 ## Corrections to earlier notes
 
-1. The TV 2 Denmark 2024 specification uses discrete mono tracks in AES groups. It does not carry Dolby E. A search
-   summary had said it puts Dolby E on tracks 3 and 4; that was wrong.
-2. The CBC specification's audio requirement is PCM, not Dolby E. Its `hd` mapping is therefore a stereo file with
-   no data tracks.
-
-## What is missing to support the rest
-
-1. XAVC HD Intra class 100 CBG (TV 2 Denmark): a video profile for the HD class, with its CBG frame size.
-2. More than 8 audio tracks in an XDCAM HD422 OP1a file (BSkyB tape layout): RDD 9 is limited to 8, so the file must
-   be OP1a without RDD 9.
-3. AS-11 UK DPP (Channel 4): a separate wrapper, not the Dolby E delivery script.
-
-Each item needs C++ work in bmx, and each needs a test file to check the output. None of them is implemented here.
+1. The TV 2 Denmark 2024 specification uses discrete mono tracks in AES groups. It does not carry Dolby E. An earlier
+   search summary had said it puts Dolby E on tracks 3 and 4; that was wrong.
+2. The CBC specification's audio requirement is 24-bit linear PCM, not Dolby E. Its `hd` mapping is therefore a stereo
+   file with no data tracks.
+3. The BSkyB 12-track layout does not need new C++ code: `raw2bmx -t op1a` already writes it. What was missing was the
+   `op1a-hd` profile in the script.
