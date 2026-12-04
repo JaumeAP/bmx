@@ -86,33 +86,11 @@ others BWF (`0x01`), unless `--aes-3` makes every track an AES3 element. The sam
 
 ## Frame rates of the data and the video
 
-A Dolby E carrier has a frame rate of its own: 23.976, 24, 25, 29.97 or 30 (RDD 33 Table 2). A Dolby E burst is
-coincident with the video frame its audio belongs to (RDD 33 4.11), so the video runs at the Dolby E rate or at
-twice it, each Dolby E frame spanning one or two whole pictures.
-
-| Video | Data (Dolby E) | Samples per video frame | Samples per data frame | Ratio | Standard |
-|---|---|---|---|---|---|
-| 23.976 | 23.976 | 2002 | 2002 | 1:1 | RDD 33 Table 2 |
-| 24 | 24 | 2000 | 2000 | 1:1 | RDD 33 Table 2 |
-| 25 (25p, 50i) | 25 | 1920 | 1920 | 1:1 | RDD 33 Table 2, Table 4 |
-| 29.97 (29.97p, 59.94i) | 29.97 | 1601.6 | 1601.6 | 1:1 | RDD 33 Table 2, Table 4 |
-| 30 | 30 | 1600 | 1600 | 1:1 | RDD 33 Table 2 |
-| 50p | 25 | 960 | 1920 | 2:1 | RDD 33 Table 4; RDD 19 3, 9 |
-| 59.94p | 29.97 | 800.8 | 1601.6 | 2:1 | RDD 33 Table 4; RDD 19 3, 9 |
-| 60p | 30 | 800 | 1600 | 2:1 | RDD 33 Table 4; RDD 19 3, 9 |
-
-At 29.97 and 59.94 the samples per frame are not whole: the 48 kHz audio follows the five-frame sequence 1602,
-1601, 1602, 1601, 1602 per 29.97 frame (RDD 33 4.9; ST 382 6.2; RDD 9 5.1). RDD 33 Table 4 and RDD 19 give the 2:1
-relation for 50p, 59.94p and 60p. No Dolby or SMPTE document allows Dolby E at 48p or 47.952p (ST 2051's two-frame
-marker is generic and does not name Dolby E), so those pairings are not listed and the delivery script refuses them.
-`raw2bmx -f` takes the video rate; the data keeps its own rate inside the file. The delivery script checks the
-pairing when given the data rate (`-e`).
-
-Every row was wrapped with a real 5.1+2 Dolby E carrier at the data rate (4 s; `hd` for 25 and 29.97, `uhd` for all
-ten): `mxf2raw -i` reports no warning, the edit rate is the video's, the data tracks are AES3 elements, the track
-`mxf2raw --ess-out` extracts equals the carrier's channel sample for sample, and the Dolby E decoded from the MXF file
-equals the decode of the source WAVE, except at the end, where the file is cut to the video's duration. Whether a
-2:1 pairing is accepted is for the delivery specification to say.
+The delivery script (`-e`) accepts a Dolby E data rate equal to the video rate (1:1), or half of it for 50p, 59.94p
+and 60p (2:1): 23.976, 24, 25, 29.97 and 30 at 1:1; 25, 29.97 and 30 at 2:1; 48p and 47.952p are refused.
+`raw2bmx -f` takes the video rate and the data keeps its own rate inside the file. The Dolby E side of these
+rules (RDD 33 and RDD 19 tables, samples per frame, the 29.97 sequence, what was checked with real carriers) is kept
+in the Dolby E repository, `docs/dolby-e-in-mxf.md`.
 
 ## UHD: OP1a with AVC High 4:2:2 Intra (XAVC Intra class)
 
