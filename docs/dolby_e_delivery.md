@@ -123,6 +123,10 @@ equals the decode of the source WAVE, except at the end, where the file is cut t
   non-audio status (`3` FIXED, `0x83`).
 * The index table follows the essence in a body partition of its own (RDD 32 7.3.2), and the file ends with a
   random index pack.
+* `--avc_high_422_intra` always gives a VBE index, the layout of XAVC Intra VBR and Long GOP (RDD 32 7.3.1.3).
+  XAVC Intra CBG uses a CBE picture item with the essence in the header partition (RDD 32 7.3.1.1), which raw2bmx
+  has no option to write. Reading and re-wrapping a real XAVC Intra CBG file has not been checked: no such file
+  was available.
 * The system item follows RDD 32 5.3 (SMPTE ST 385, ST 326):
   * a 57-byte System Metadata Pack with bitmap `0x5C`, the content package rate, a continuity count rising by one
     per frame, the `MultipleWrappings` label of the Multiple Descriptor, a zero Creation Date, and the timecode in
