@@ -35,7 +35,11 @@ encoded in the WAVE; it does not encode one, and it does not check that the WAVE
 
 MediaInfo 26.10 reads each output file as `OP-Atom`, `Dolby E`, `Clip (AES)`, 2 channels, 48 kHz, 24 bits. It reports
 the timecode track's last frame as `01:03:59:24` for a 2 s file, which is the sound sample count read as frames at
-25 fps; plain `raw2bmx -t op1a --clip-wrap` with a sound track shows the same, so it is not specific to `ed2`.
+25 fps; plain `raw2bmx -t op1a --clip-wrap` with a sound track shows the same, so it is not specific to `ed2`. The
+timecode track's edit rate is the sound rate (48000) and its rounded timecode base is 25, so its duration of 96000 is
+2 s in edit units, and `mxf2raw --info` reports 2 s; MediaInfo reads it with the base as the unit. FFmpeg 9.1 opens each
+file as MXF, operational pattern OP-Atom, duration 2.000 s, timecode `00:00:00:00`, and decodes the track as
+`pcm_s24le` 48 kHz 2 channels: FFmpeg does not read the sound coding label, so it does not report Dolby E.
 
 ```sh
 dolby_e_delivery.sh hd|op1a-hd|uhd|xavc-hd -o OUTPUT.mxf -v VIDEO -a AUDIO.wav -f RATE [-m TRACKS -b BITS] [options]
