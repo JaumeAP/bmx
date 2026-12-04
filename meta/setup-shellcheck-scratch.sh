@@ -17,34 +17,34 @@ scratch=$1
 
 system=$(uname -s)
 machine=$(uname -m)
-case "$system.$machine" in
+case "${system}.${machine}" in
     Darwin.arm64) asset=darwin.aarch64; digest=339b930feb1ea764467013cc1f72d09cd6b869ebf1013296ba9055ab2ffbd26f ;;
     Darwin.x86_64) asset=darwin.x86_64; digest=c2c15e08df0e8fbc374c335b230a7ee958c313fa5714817a59aa59f1aa594f51 ;;
-    *) echo "$0: no digest recorded for $system $machine" >&2; exit 2 ;;
+    *) echo "$0: no digest recorded for ${system} ${machine}" >&2; exit 2 ;;
 esac
 
-bin_dir=$scratch/tools/shellcheck-$VERSION
-binary=$bin_dir/shellcheck
-if [ -x "$binary" ]; then
-    echo "$binary"
+bin_dir=${scratch}/tools/shellcheck-${VERSION}
+binary=${bin_dir}/shellcheck
+if [ -x "${binary}" ]; then
+    echo "${binary}"
     exit 0
 fi
 
-download_dir=$scratch/downloads/shellcheck
-archive=$download_dir/shellcheck-$VERSION.$asset.tar.gz
-mkdir -p "$download_dir" "$bin_dir"
-if [ ! -f "$archive" ]; then
-    curl -fsSL --max-time 300 -o "$archive" \
-        "https://github.com/koalaman/shellcheck/releases/download/$VERSION/shellcheck-$VERSION.$asset.tar.gz"
+download_dir=${scratch}/downloads/shellcheck
+archive=${download_dir}/shellcheck-${VERSION}.${asset}.tar.gz
+mkdir -p "${download_dir}" "${bin_dir}"
+if [ ! -f "${archive}" ]; then
+    curl -fsSL --max-time 300 -o "${archive}" \
+        "https://github.com/koalaman/shellcheck/releases/download/${VERSION}/shellcheck-${VERSION}.${asset}.tar.gz"
 fi
 
-actual=$(shasum -a 256 "$archive" | cut -d ' ' -f 1)
-if [ "$actual" != "$digest" ]; then
-    echo "$0: SHA-256 mismatch for $archive: $actual, expected $digest" >&2
-    rm -f "$archive"
+actual=$(shasum -a 256 "${archive}" | cut -d ' ' -f 1)
+if [ "${actual}" != "${digest}" ]; then
+    echo "$0: SHA-256 mismatch for ${archive}: ${actual}, expected ${digest}" >&2
+    rm -f "${archive}"
     exit 1
 fi
 
-tar -xzf "$archive" -C "$bin_dir" --strip-components 1 "shellcheck-$VERSION/shellcheck"
-chmod 755 "$binary"
-echo "$binary"
+tar -xzf "${archive}" -C "${bin_dir}" --strip-components 1 "shellcheck-${VERSION}/shellcheck"
+chmod 755 "${binary}"
+echo "${binary}"
