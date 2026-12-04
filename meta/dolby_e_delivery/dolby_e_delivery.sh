@@ -56,9 +56,9 @@ rational() {
         */*)
             numerator=${1%/*}
             denominator=${1#*/}
-            case "$numerator$denominator" in '' | *[!0-9]*) return 0 ;; esac
-            [ "$denominator" -eq 0 ] && return 0
-            echo "$numerator $denominator"
+            case "${numerator}${denominator}" in '' | *[!0-9]*) return 0 ;; *) ;; esac
+            [ "${denominator}" -eq 0 ] && return 0
+            echo "${numerator} ${denominator}"
             ;;
         '' | *[!0-9]*) ;;
         *) echo "$1 1" ;;
@@ -68,7 +68,7 @@ rational() {
 [ $# -ge 1 ] || usage
 profile=$1
 shift
-case $profile in
+case ${profile} in
     hd) clip=rdd9; videoOption=--mpeg2lg_422p_hl_1080i; clipOptions= ;;
     # SMPTE RDD 32 (XAVC MXF): KAG 512, a CP system item and AES3 sound elements (7.1, Annex B).
     uhd) clip=op1a; videoOption=--avc_high_422_intra; clipOptions="--aes-3 --kag-size-512 --system-item" ;;
@@ -89,103 +89,107 @@ channels=
 raw2bmx=raw2bmx
 dryRun=0
 while getopts o:v:a:f:m:b:e:g:t:c:r:nh option; do
-    case $option in
-        o) output=$OPTARG ;;
-        v) video=$OPTARG ;;
-        a) audio=$OPTARG ;;
-        f) rate=$OPTARG ;;
-        m) tracks=$OPTARG ;;
-        b) bits=$OPTARG ;;
-        e) dataRate=$OPTARG ;;
-        g) cbgSize=$OPTARG ;;
-        t) timecode=$OPTARG ;;
-        c) channels=$OPTARG ;;
-        r) raw2bmx=$OPTARG ;;
+    case ${option} in
+        o) output=${OPTARG} ;;
+        v) video=${OPTARG} ;;
+        a) audio=${OPTARG} ;;
+        f) rate=${OPTARG} ;;
+        m) tracks=${OPTARG} ;;
+        b) bits=${OPTARG} ;;
+        e) dataRate=${OPTARG} ;;
+        g) cbgSize=${OPTARG} ;;
+        t) timecode=${OPTARG} ;;
+        c) channels=${OPTARG} ;;
+        r) raw2bmx=${OPTARG} ;;
         n) dryRun=1 ;;
         *) usage ;;
     esac
 done
-[ -n "$output" ] && [ -n "$video" ] && [ -n "$audio" ] && [ -n "$rate" ] || usage
-[ -f "$video" ] || fail "no video file: $video"
-[ -f "$audio" ] || fail "no audio file: $audio"
-[ -e "$output" ] && fail "output exists: $output"
-if [ -n "$tracks" ]; then
-    case $bits in 16 | 20 | 24) ;; *) fail "-m needs -b 16, 20 or 24" ;; esac
-elif [ -n "$bits" ]; then
+[ -n "${output}" ] && [ -n "${video}" ] && [ -n "${audio}" ] && [ -n "${rate}" ] || usage
+[ -f "${video}" ] || fail "no video file: ${video}"
+[ -f "${audio}" ] || fail "no audio file: ${audio}"
+[ -e "${output}" ] && fail "output exists: ${output}"
+if [ -n "${tracks}" ]; then
+    case ${bits} in 16 | 20 | 24) ;; *) fail "-m needs -b 16, 20 or 24" ;; esac
+elif [ -n "${bits}" ]; then
     fail "-b applies only with -m"
 fi
-if [ -n "$cbgSize" ]; then
-    [ "$profile" = uhd ] || fail "-g applies only to the uhd profile"
-    case $cbgSize in '' | *[!0-9]* | 0*) fail "-g takes a size in bytes, e.g. 1250304" ;; esac
-    clipOptions="$clipOptions --xavc-intra-cbg $cbgSize"
+if [ -n "${cbgSize}" ]; then
+    [ "${profile}" = uhd ] || fail "-g applies only to the uhd profile"
+    case ${cbgSize} in '' | *[!0-9]* | 0*) fail "-g takes a size in bytes, e.g. 1250304" ;; *) ;; esac
+    clipOptions="${clipOptions} --xavc-intra-cbg ${cbgSize}"
 fi
 
 # The video rate, passed to raw2bmx as num/den; the data rate must equal it or be half of it.
-videoRational=$(rational "$rate")
-[ -n "$videoRational" ] || fail "invalid frame rate: $rate"
+videoRational=$(rational "${rate}")
+[ -n "${videoRational}" ] || fail "invalid frame rate: ${rate}"
 videoNumerator=${videoRational% *}
 videoDenominator=${videoRational#* }
-rate="$videoNumerator/$videoDenominator"
+rate="${videoNumerator}/${videoDenominator}"
 # RDD 9 Annex C: HD422 1920x1080 at 23.98p, 25p, 29.97p, 50i or 59.94i.
-if [ "$profile" = hd ]; then
-    case $rate in 24000/1001 | 25/1 | 30000/1001) ;;
-        *) fail "RDD 9 HD422 1080 runs at 24000/1001, 25 or 30000/1001 (23.98p, 25p/50i, 29.97p/59.94i), not $rate" ;;
+if [ "${profile}" = hd ]; then
+    case ${rate} in 24000/1001 | 25/1 | 30000/1001) ;;
+        *) fail "RDD 9 HD422 1080 runs at 24000/1001, 25 or 30000/1001 (23.98p, 25p/50i, 29.97p/59.94i), not ${rate}" ;;
     esac
 fi
-if [ -n "$dataRate" ]; then
-    [ -n "$tracks" ] || fail "-e applies only with -m"
-    dataRational=$(rational "$dataRate")
-    [ -n "$dataRational" ] || fail "invalid data frame rate: $dataRate"
+if [ -n "${dataRate}" ]; then
+    [ -n "${tracks}" ] || fail "-e applies only with -m"
+    dataRational=$(rational "${dataRate}")
+    [ -n "${dataRational}" ] || fail "invalid data frame rate: ${dataRate}"
     left=$((videoNumerator * ${dataRational#* }))
     right=$((${dataRational% *} * videoDenominator))
-    [ "$left" -eq "$right" ] || [ "$left" -eq $((2 * right)) ] ||
-        fail "data at $dataRate does not fit video at $rate: the video must run at the same rate or twice it"
+    [ "${left}" -eq "${right}" ] || [ "${left}" -eq $((2 * right)) ] ||
+        fail "data at ${dataRate} does not fit video at ${rate}: the video must run at the same rate or twice it"
     # Twice the data rate is defined for 50, 59.94 and 60 video only (SMPTE RDD 33 Table 4, RDD 19); no Dolby or
     # SMPTE document allows it at 48p or 47.952p.
-    if [ "$left" -ne "$right" ]; then
+    if [ "${left}" -ne "${right}" ]; then
         case $((videoNumerator * 1001 / videoDenominator)) in
             50050 | 60000 | 60060) ;;
-            *) fail "data at $dataRate in video at $rate: twice the data rate is defined for 50, 59.94 and 60 video only" ;;
+            *) fail "data at ${dataRate} in video at ${rate}:" \
+                "twice the data rate is defined for 50, 59.94 and 60 video only" ;;
         esac
     fi
 fi
 
 # Channel count: the fmt chunk's channel field, found by walking the chunk headers of a RIFF, RF64 or BW64 file.
-if [ -z "$channels" ]; then
-    magic=$(dd if="$audio" bs=1 count=4 2>/dev/null)
-    case $magic in RIFF | RF64 | BW64) ;; *) fail "$audio is not a WAVE file" ;; esac
-    size=$(wc -c <"$audio" | tr -d ' ')
+if [ -z "${channels}" ]; then
+    magic=$(dd if="${audio}" bs=1 count=4 2>/dev/null)
+    case ${magic} in RIFF | RF64 | BW64) ;; *) fail "${audio} is not a WAVE file" ;; esac
+    size=$(wc -c <"${audio}" | tr -d ' ')
     at=12
-    while [ $((at + 8)) -le "$size" ]; do
-        name=$(dd if="$audio" bs=1 skip="$at" count=4 2>/dev/null)
-        length=$(od -An -tu4 -j$((at + 4)) -N4 "$audio" | tr -d ' ')
-        if [ "$name" = "fmt " ]; then
-            channels=$(od -An -tu2 -j$((at + 10)) -N2 "$audio" | tr -d ' ')
+    while [ $((at + 8)) -le "${size}" ]; do
+        name=$(dd if="${audio}" bs=1 skip="${at}" count=4 2>/dev/null)
+        length=$(od -An -tu4 -j$((at + 4)) -N4 "${audio}" | tr -d ' ')
+        if [ "${name}" = "fmt " ]; then
+            channels=$(od -An -tu2 -j$((at + 10)) -N2 "${audio}" | tr -d ' ')
             break
         fi
         at=$((at + 8 + length + length % 2))
     done
-    [ -n "$channels" ] || fail "cannot read the channel count of $audio; give it with -c"
+    [ -n "${channels}" ] || fail "cannot read the channel count of ${audio}; give it with -c"
 fi
-case $channels in '' | *[!0-9]* | 0) fail "invalid channel count: $channels" ;; esac
-if [ "$profile" = hd ]; then
-    case $channels in 2 | 4 | 8) ;; *) fail "RDD 9 takes 2, 4 or 8 audio tracks, not $channels" ;; esac
+case ${channels} in '' | *[!0-9]* | 0) fail "invalid channel count: ${channels}" ;; *) ;; esac
+if [ "${profile}" = hd ]; then
+    case ${channels} in 2 | 4 | 8) ;; *) fail "RDD 9 takes 2, 4 or 8 audio tracks, not ${channels}" ;; esac
 fi
 
 # The marked tracks: each must exist and appear once.
 marked=" "
-for item in $(echo "$tracks" | tr ',' ' '); do
-    case $item in
+for item in $(echo "${tracks}" | tr ',' ' '); do
+    case ${item} in
         *-*) first=${item%-*}; last=${item#*-} ;;
-        *) first=$item; last=$item ;;
+        *) first=${item}; last=${item} ;;
     esac
-    case "$first$last" in '' | *[!0-9]*) fail "-m takes track numbers and ranges such as 3,4 or 3-8" ;; esac
-    [ "$first" -ge 1 ] && [ "$first" -le "$last" ] && [ "$last" -le "$channels" ] ||
-        fail "tracks $item are not in a $channels-channel file"
-    track=$first
-    while [ "$track" -le "$last" ]; do
-        case $marked in *" $track "*) fail "track $track given twice" ;; esac
-        marked="$marked$track "
+    case "${first}${last}" in
+        '' | *[!0-9]*) fail "-m takes track numbers and ranges such as 3,4 or 3-8" ;;
+        *) ;;
+    esac
+    [ "${first}" -ge 1 ] && [ "${first}" -le "${last}" ] && [ "${last}" -le "${channels}" ] ||
+        fail "tracks ${item} are not in a ${channels}-channel file"
+    track=${first}
+    while [ "${track}" -le "${last}" ]; do
+        case ${marked} in *" ${track} "*) fail "track ${track} given twice" ;; *) ;; esac
+        marked="${marked}${track} "
         track=$((track + 1))
     done
 done
@@ -194,21 +198,21 @@ done
 # c of the second copy is channels + c. Each track takes its channel from the copy it calls for.
 map=
 channel=0
-while [ "$channel" -lt "$channels" ]; do
-    source=$channel
-    case $marked in *" $((channel + 1)) "*) source=$((channels + channel)) ;; esac
-    map="$map${map:+;}$source"
+while [ "${channel}" -lt "${channels}" ]; do
+    source=${channel}
+    case ${marked} in *" $((channel + 1)) "*) source=$((channels + channel)) ;; *) ;; esac
+    map="${map}${map:+;}${source}"
     channel=$((channel + 1))
 done
 
 # clipOptions is unquoted on purpose: it holds whole options separated by spaces.
 # shellcheck disable=SC2086
-set -- "$raw2bmx" -t "$clip" $clipOptions -f "$rate" -y "$timecode" -o "$output" --track-map "$map" "$videoOption" \
-    "$video" --wave "$audio"
-if [ "$marked" != " " ]; then
-    set -- "$@" --aes3-non-audio "$bits" --wave "$audio"
+set -- "${raw2bmx}" -t "${clip}" ${clipOptions} -f "${rate}" -y "${timecode}" -o "${output}" --track-map "${map}" \
+    "${videoOption}" "${video}" --wave "${audio}"
+if [ "${marked}" != " " ]; then
+    set -- "$@" --aes3-non-audio "${bits}" --wave "${audio}"
 fi
-if [ "$dryRun" -eq 1 ]; then
+if [ "${dryRun}" -eq 1 ]; then
     printf '%s\n' "$*"
 else
     "$@"
