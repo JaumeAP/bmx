@@ -45,7 +45,8 @@ fail() {
 }
 
 # A frame rate as "numerator denominator". The 1000/1001 rates may be written as raw2bmx's short forms
-# (23976, 2997, 5994) or as decimals.
+# (23976, 2997, 5994) or as decimals. Prints nothing for an invalid rate and always returns 0, so the caller checks
+# the output and set -e keeps working (the function is not called in a condition).
 rational() {
     case $1 in
         23976 | 23.976 | 23.98) echo "24000 1001" ;;
@@ -55,11 +56,11 @@ rational() {
         */*)
             numerator=${1%/*}
             denominator=${1#*/}
-            case "$numerator$denominator" in '' | *[!0-9]*) return 1 ;; esac
-            [ "$denominator" -gt 0 ] || return 1
+            case "$numerator$denominator" in '' | *[!0-9]*) return 0 ;; esac
+            [ "$denominator" -eq 0 ] && return 0
             echo "$numerator $denominator"
             ;;
-        '' | *[!0-9]*) return 1 ;;
+        '' | *[!0-9]*) ;;
         *) echo "$1 1" ;;
     esac
 }
@@ -120,7 +121,8 @@ if [ -n "$cbgSize" ]; then
 fi
 
 # The video rate, passed to raw2bmx as num/den; the data rate must equal it or be half of it.
-videoRational=$(rational "$rate") || fail "invalid frame rate: $rate"
+videoRational=$(rational "$rate")
+[ -n "$videoRational" ] || fail "invalid frame rate: $rate"
 videoNumerator=${videoRational% *}
 videoDenominator=${videoRational#* }
 rate="$videoNumerator/$videoDenominator"
@@ -132,7 +134,8 @@ if [ "$profile" = hd ]; then
 fi
 if [ -n "$dataRate" ]; then
     [ -n "$tracks" ] || fail "-e applies only with -m"
-    dataRational=$(rational "$dataRate") || fail "invalid data frame rate: $dataRate"
+    dataRational=$(rational "$dataRate")
+    [ -n "$dataRational" ] || fail "invalid data frame rate: $dataRate"
     left=$((videoNumerator * ${dataRational#* }))
     right=$((${dataRational% *} * videoDenominator))
     [ "$left" -eq "$right" ] || [ "$left" -eq $((2 * right)) ] ||

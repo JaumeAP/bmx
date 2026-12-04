@@ -15,10 +15,12 @@ VERSION=v0.11.0
 [ $# -eq 1 ] || { echo "usage: $0 SCRATCH_DIR" >&2; exit 2; }
 scratch=$1
 
-case "$(uname -s).$(uname -m)" in
+system=$(uname -s)
+machine=$(uname -m)
+case "$system.$machine" in
     Darwin.arm64) asset=darwin.aarch64; digest=339b930feb1ea764467013cc1f72d09cd6b869ebf1013296ba9055ab2ffbd26f ;;
     Darwin.x86_64) asset=darwin.x86_64; digest=c2c15e08df0e8fbc374c335b230a7ee958c313fa5714817a59aa59f1aa594f51 ;;
-    *) echo "$0: no digest recorded for $(uname -s) $(uname -m)" >&2; exit 2 ;;
+    *) echo "$0: no digest recorded for $system $machine" >&2; exit 2 ;;
 esac
 
 bin_dir=$scratch/tools/shellcheck-$VERSION
