@@ -12,9 +12,28 @@ calls it.
 | `op1a-hd` | `op1a` (XDCAM HD422 in MXF OP1a, not RDD 9) | `--mpeg2lg_422p_hl_1080i` | as many as the WAVE has (BSkyB: 12) | with `-R` only: BT.709 |
 | `uhd` | `op1a --aes-3 --kag-size-512 --system-item` (SMPTE RDD 32 structure) | `--avc_high_422_intra` (the XAVC Intra class) | as many as the WAVE has | with `-R` only: BT.2020, HLG |
 | `xavc-hd` | `op1a` (XAVC HD Intra, class 100 CBG, 1920x1080) | `--avc_high_422_intra` with `-g SIZE` (required) | as many as the WAVE has (TV 2 Denmark: 10) | always: BT.709 |
+| `ard-hdf` | `rdd9 --ard-zdf-hdf` (ARD_ZDF_HDF01a/b v1.1), 25 fps | `--mpeg2lg_422p_hl_1080i` | 8 (HDF01a) or 16 (HDF01b); marked tracks are Dolby E | always: BT.709 |
+| `ard-xdf` | `op1a --ard-zdf-xdf` (ARD_ZDF_XDF01), 50 fps | `--avc_high_422` (XAVC Long GOP 1080p50) | 16 PCM | none |
 | `audio` | `op1a`, frame wrapped at the `-f` edit rate | none | as many as the WAVE has | none |
 
-`op1a-hd` and `xavc-hd` need a 24-bit WAVE; so does any profile with `-R`.
+`op1a-hd`, `xavc-hd`, `ard-hdf` and `ard-xdf` need a 24-bit WAVE; so does any profile with `-R`.
+
+## ARD ZDF
+
+`ard-hdf` follows ARD_ZDF_HDF01a v1.1 (IRT, June 2015): RDD 9 with the IRT settings `raw2bmx --ard-zdf-hdf` applies,
+XDCAM HD422 1080i/25, 8 AES3 tracks of PCM or Dolby E, 24 bits; HDF01b has 16 tracks. Every track has Channel Status
+Mode 2 STANDARD with one entry: PCM `85 00 04 ... 60`, Dolby E (`-m`) `83 00 04 ... 39` whatever `-b` says (16-bit
+Dolby E is stuffed to 24 bits), and the marked tracks carry the Dolby E label
+`urn:smpte:ul:060e2b34.04010101.04020202.03021c00`. The CRCC values of the profile are the AES3 polynomial taken most
+significant bit first; outside this profile bmx computes the CRCC as EBU Tech 3250 does. `mxf2raw -i` reports the
+marked tracks as `aes3_non_audio: 24`. The ARD/ZDF/ORF production guideline (section 2.4.2) sets which track carries
+what; the script does not check it. The HDF01a document was read through a copy at silo.tips; the IRT download did not
+open.
+
+`ard-xdf` writes `raw2bmx -t op1a --ard-zdf-xdf` with `--avc_high_422` video at 50 fps and 16 PCM tracks, from the
+profile list of the IRT (XAVC Long GOP 50 Mbit/s 1080p50, 16 mono AES3 PCM tracks). The XDF01 document itself was not
+available: the script refuses `-m`, and nothing else of it is checked. The test runs the command line only, for want
+of XAVC Long GOP test essence.
 
 ## ED2 (Dolby Atmos over Dolby E)
 

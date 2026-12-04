@@ -726,7 +726,7 @@ static void usage(const char *cmd)
     printf("  --audio-chan <count>    Audio channel count for raw pcm. Default 1\n");
     printf("  --locked <bool>         Indicate whether the number of audio samples is locked to the video. Either true or false. Default not set\n");
     printf("  --aes3-non-audio <bits> Mark the audio as non-PCM data (e.g. SMPTE ST 337 Dolby E) in an AES3 descriptor, with this maximum word length: 16, 20 or 24. OP-1A and RDD 9 only. Default not set\n");
-    printf("  --sound-coding <ul>     Set the Sound Essence Coding label (SMPTE ST 382 7.2.1) of the sound descriptor, e.g. urn:smpte:ul:060e2b34.04010101.04020202.03021c00 for Dolby E. OP-1A only; not written in RDD 9 (RDD 9 section 7). Default not set\n");
+    printf("  --sound-coding <ul>     Set the Sound Essence Coding label (SMPTE ST 382 7.2.1) of the sound descriptor, e.g. urn:smpte:ul:060e2b34.04010101.04020202.03021c00 for Dolby E. OP-1A only; not written in RDD 9 (RDD 9 section 7) except with --ard-zdf-hdf. Default not set\n");
     printf("  --audio-ref <level>     Audio reference level, number of dBm for 0VU. Default not set\n");
     printf("  --dial-norm <value>     Gain to be applied to normalize perceived loudness of the clip. Default not set\n");
     printf("  --ref-image-edit-rate <rate>     Override or set the Reference Image Edit Rate\n");

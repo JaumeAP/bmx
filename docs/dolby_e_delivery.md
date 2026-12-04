@@ -41,7 +41,8 @@ The Sound Essence Compression item (`3D06`) is not written by `--aes3-non-audio`
 from the Labels Register for non-PCM sound essence, so `raw2bmx --sound-coding <ul>` sets it on the following input,
 e.g. `urn:smpte:ul:060e2b34.04010101.04020202.03021c00` (`DolbyECompressedAudio`, SMPTE Labels Register). It is
 written in OP-1A only: RDD 9 section 7 and RDD 32 Table 6 describe sound without that property (uncompressed by
-default), so an RDD 9 clip ignores the option with a warning, and `bmxtranswrap` does not copy the label. Which
+default), so an RDD 9 clip ignores the option with a warning, except with `--ard-zdf-hdf` (ARD_ZDF_HDF01a lists the
+Dolby E label), and `bmxtranswrap` does not copy the label. Which
 label, if any, a delivery needs is for its specification to say; bmx readers do not depend on it.
 
 ## HD: XDCAM HD422 in RDD 9 (OP1a)
