@@ -561,6 +561,7 @@ static void usage(const char *cmd)
     printf("    --mp-track-num          Use the material package track number property to define a track order. By default the track number is set to 0\n");
     printf("    --aes-3                 Use AES-3 audio mapping\n");
     printf("    --kag-size-512          Set KAG size to 512, instead of 1\n");
+    printf("    --system-item           Add system item\n");
     printf("    --primary-package       Set the header metadata set primary package property to the top-level file source package\n");
     printf("    --index-follows         The index partition follows the essence partition, even when it is CBE essence\n");
     printf("    --st379-2               Add ContainerConstraintsSubDescriptor to signal compliance with ST 379-2, MXF Constrained Generic Container\n");
@@ -926,6 +927,7 @@ int main(int argc, const char** argv)
     bool ard_zdf_xdf_profile = false;
     bool aes3 = false;
     bool kag_size_512 = false;
+    bool op1a_system_item = false;
     bool op1a_primary_package = false;
     bool op1a_index_follows = false;
     bool st379_2 = false;
@@ -1548,6 +1550,10 @@ int main(int argc, const char** argv)
         else if (strcmp(argv[cmdln_index], "--kag-size-512") == 0)
         {
             kag_size_512 = true;
+        }
+        else if (strcmp(argv[cmdln_index], "--system-item") == 0)
+        {
+            op1a_system_item = true;
         }
         else if (strcmp(argv[cmdln_index], "--primary-package") == 0)
         {
@@ -5093,6 +5099,8 @@ int main(int argc, const char** argv)
                     flavour |= OP1A_AES_FLAVOUR;
                 if (kag_size_512)
                     flavour |= OP1A_512_KAG_FLAVOUR;
+                if (op1a_system_item)
+                    flavour |= OP1A_SYSTEM_ITEM_FLAVOUR;
                 if (min_part)
                     flavour |= OP1A_MIN_PARTITIONS_FLAVOUR;
                 else if (body_part)

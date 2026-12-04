@@ -8,7 +8,7 @@ and which tracks are data, is decided by whoever prepares the WAVE and calls it.
 | Profile | Clip type | Video input | Audio tracks |
 |---|---|---|---|
 | `hd` | `rdd9` (XDCAM HD422 in MXF OP1a) | `--mpeg2lg_422p_hl_1080i` | 2, 4 or 8 (RDD 9) |
-| `uhd` | `op1a` | `--avc_high_422_intra` (the XAVC Intra class) | as many as the WAVE has |
+| `uhd` | `op1a --aes-3 --kag-size-512 --system-item` (SMPTE RDD 32 structure) | `--avc_high_422_intra` (the XAVC Intra class) | as many as the WAVE has |
 
 ```sh
 dolby_e_delivery.sh hd|uhd -o OUTPUT.mxf -v VIDEO -a AUDIO.wav -f RATE [-m TRACKS -b BITS] [options]
@@ -28,7 +28,8 @@ must equal the video rate, or be half of it with 50, 59.94 or 60 video only (25 
 The script gives `raw2bmx` the WAVE twice, plain and after `--aes3-non-audio`, and builds a `--track-map` that takes
 each marked track from the second copy. In an RDD 9 file every audio track is an AES3 element: unmarked tracks
 carry the channel status byte `0x85` (professional, audio, 48 kHz) and marked ones `0x83` (non-audio, SMPTE ST 337 6.2; `0xA3` when unlocked) with the word
-length. In OP1a marked tracks are AES3 elements and the others BWF elements.
+length. The `uhd` profile passes `--aes-3`, so the same holds there: every track is an AES3 element, PCM tracks
+with `0x85` and Channel Status Mode `1` MINIMUM (RDD 32 Annex B).
 
 The script checks the track count against RDD 9 and the track numbers against the channel count; it does not check
 the video or that marked tracks really hold ST 337 data. A Dolby E carrier keeps its own frame rate inside a file of

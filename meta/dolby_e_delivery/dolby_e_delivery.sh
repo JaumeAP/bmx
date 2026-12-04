@@ -5,7 +5,8 @@
 #
 #   hd   raw2bmx -t rdd9 (RDD 9, XDCAM HD422 in MXF OP1a) with MPEG-2 422P@HL 1080i video; RDD 9 takes 2, 4 or 8
 #        audio tracks.
-#   uhd  raw2bmx -t op1a with AVC High 4:2:2 Intra video (the XAVC Intra class).
+#   uhd  raw2bmx -t op1a --aes-3 --kag-size-512 --system-item with AVC High 4:2:2 Intra video (the XAVC Intra
+#        class; SMPTE RDD 32 structure).
 #
 # See docs/dolby_e_delivery.md.
 set -eu
@@ -15,7 +16,7 @@ usage() {
 usage: dolby_e_delivery.sh hd|uhd -o OUTPUT.mxf -v VIDEO -a AUDIO.wav -f RATE [options]
 
   hd|uhd              hd: raw2bmx -t rdd9 with --mpeg2lg_422p_hl_1080i video (2, 4 or 8 audio tracks)
-                      uhd: raw2bmx -t op1a with --avc_high_422_intra video
+                      uhd: raw2bmx -t op1a --aes-3 --kag-size-512 --system-item with --avc_high_422_intra video
   -o OUTPUT.mxf       output file (must not exist)
   -v VIDEO            raw video elementary stream for the profile
   -a AUDIO.wav        24-bit 48 kHz WAVE; channel N becomes track N
@@ -64,8 +65,9 @@ rational() {
 profile=$1
 shift
 case $profile in
-    hd) clip=rdd9; videoOption=--mpeg2lg_422p_hl_1080i ;;
-    uhd) clip=op1a; videoOption=--avc_high_422_intra ;;
+    hd) clip=rdd9; videoOption=--mpeg2lg_422p_hl_1080i; clipOptions= ;;
+    # SMPTE RDD 32 (XAVC MXF): KAG 512, a CP system item and AES3 sound elements (7.1, Annex B).
+    uhd) clip=op1a; videoOption=--avc_high_422_intra; clipOptions="--aes-3 --kag-size-512 --system-item" ;;
     -h | --help) usage ;;
     *) fail "profile must be hd or uhd" ;;
 esac
@@ -186,8 +188,10 @@ while [ "$channel" -lt "$channels" ]; do
     channel=$((channel + 1))
 done
 
-set -- "$raw2bmx" -t "$clip" -f "$rate" -y "$timecode" -o "$output" --track-map "$map" "$videoOption" "$video" \
-    --wave "$audio"
+# clipOptions is unquoted on purpose: it holds whole options separated by spaces.
+# shellcheck disable=SC2086
+set -- "$raw2bmx" -t "$clip" $clipOptions -f "$rate" -y "$timecode" -o "$output" --track-map "$map" "$videoOption" \
+    "$video" --wave "$audio"
 if [ "$marked" != " " ]; then
     set -- "$@" --aes3-non-audio "$bits" --wave "$audio"
 fi
