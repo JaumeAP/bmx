@@ -187,6 +187,28 @@ and a Dolby E decoder gives the same output as from the input file.
   carrier as written.
 * `MXFDump` shows `ChannelStatusMode` and `FixedChannelStatusData` of each AES3 descriptor.
 
+## RTVE delivery specification
+
+RTVE's "Entrega de materiales en RTVE - Especificaciones técnicas" (07/07/2026, 19 pages) sets the rules for
+masters delivered to RTVE. The `hd` and `uhd` profiles of the delivery script cover its Dolby E master
+(section 1 for HD, section 2 for UHD). Status of each rule against bmx:
+
+| RTVE rule | Section | Status in bmx |
+|---|---|---|
+| HD master: OP1a, XDCAM HD422 at 50 Mbps, 1920x1080, 25 fps interlaced, 4:2:2, 8 bits | 1.1, 1.2 | `hd` profile (RDD 9, `mpeg2lg_422p_hl_1080i`); the spec's bit rate is not checked by the script |
+| Audio: PCM 24 bits, 48 kHz | 1.3, 2.3 | Not checked: bmx does not read the sample size of the input WAVE |
+| Dolby E frames at 20 bits | 1.3, 2.3 | `-b 20` |
+| Dolby E at the video frame rate, no delay | 1.3, 2.3 | Supported: data rate equal to the video rate (1:1) |
+| Loudness -23 LUFS ±1 LU, true peak 1 dBTP | 1.3, 2.3 | Not checked: bmx does not measure loudness |
+| Black of 2 s before the first image when the sound is Dolby E 5.1 | 1.1 | Not added: the video input must carry it |
+| Timecode starts at 00:00:00:00 | 1.1, 2.1 | Default of the script (`-t`) |
+| UHD: 3840x2160, 50 fps, BT.2020, HLG, at least 10 bits | 2.1 | `uhd` profile (AVC High 4:2:2 Intra); the video input must already meet these values |
+| UHD: XAVC Intra 300 in `.mxf` (XAVC Long GOP 200 is also allowed) | 2.2 | `uhd` profile writes XAVC Intra; Long GOP is not supported by the script |
+| UHD audio: 16 channels, with the channel layout of the spec | 2.3 | Track mapping is the caller's choice; the script does not check the layout |
+| File names: `Title_Year_MATERIAL`, no accents, spaces, punctuation or ñ | 1.4, 2.4 | Not checked: `-o` accepts any name |
+
+Items outside bmx: subtitles (EBU-STL), audio description (BWF), promotional and press material.
+
 ## Standards
 
 | Document | Used for |
