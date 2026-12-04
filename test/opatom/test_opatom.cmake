@@ -7,7 +7,9 @@
 #   * a closed and complete header partition with the header metadata and the index table (IndexSID 1, BodySID 0);
 #   * one closed body partition (IndexSID 0, BodySID 2) holding the whole essence container as one clip;
 #   * a closed and complete footer partition (IndexSID 1) repeating the index table, without header metadata;
-#   * the preface's primary package set.
+#   * the preface's primary package set;
+#   * the other conditions MediaInfo 26.10 reports for OP-Atom: no run-in, header metadata only in the header
+#     partition, one material package, one file package, no multiple descriptor and one essence container.
 # The essence read back by mxf2raw equals the input samples.
 
 include("${TEST_SOURCE_DIR}/../testing.cmake")
@@ -64,6 +66,27 @@ function(check_opatom file element input)
         "clip-wrapped sound elements")
     # Primary Package (local tag 3B08) in the preface
     expect_count(${file} "3b080010" 1 "primary package")
+
+    # The conditions MediaInfo 26.10 reports for OP-Atom (File_Mxf.cpp, "OP-Atom (SMPTE ST 390:2011)")
+    string(REPEAT "[0-9a-f]" 6 hex3)
+    string(REPEAT "[0-9a-f]" 16 hex8)
+    set(zero8 "0000000000000000")
+    # BER length of the partition pack, Major and Minor Version, KAG Size, then This, Previous and Footer Partition
+    set(pack_start "83${hex3}[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]${hex8}${hex8}${hex8}")
+    # No run-in: the file starts with the header partition pack key
+    expect_count(${file} "^${pp}2040" 1 "run-in")
+    # Header metadata and the index table only where ST 390 puts them: a Header Byte Count of 0 in the body and
+    # footer partitions, no index in the body partition
+    expect_count(${file} "${pp}30400${pack_start}${zero8}${zero8}00000000${hex8}00000002${op_atom}" 1
+        "body partition without header metadata or index table")
+    expect_count(${file} "${pp}40400${pack_start}${zero8}${hex8}00000001${hex8}00000000${op_atom}" 1
+        "footer partition without header metadata, with an index table")
+    # One Material Package, one File Package, no Multiple Descriptor
+    expect_count(${file} "060e2b34025301010d01010101013600" 1 "material packages")
+    expect_count(${file} "060e2b34025301010d01010101013700" 1 "file packages")
+    expect_count(${file} "060e2b34025301010d01010101014400" 0 "multiple descriptors")
+    # A single entry in the preface's essence containers (local tag 3B0A: count 1, element size 16)
+    expect_count(${file} "3b0a001800000001" 1 "essence containers of the preface")
 
     execute_process(COMMAND ${MXF2RAW} -i ${file}
         OUTPUT_VARIABLE info
