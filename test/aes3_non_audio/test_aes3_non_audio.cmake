@@ -247,6 +247,35 @@ elseif(AES3_TEST STREQUAL "raw2bmx_op1a_rdd32")
         message(FATAL_ERROR "Body UMID ${body_umid}: not the material package UMID as an extended UMID")
     endif()
 
+elseif(AES3_TEST STREQUAL "raw2bmx_op1a_xavc_cbg")
+    # XAVC Intra CBG (SMPTE RDD 32 7.3.1.1, 7.4.2): each AVC frame padded to the coded frame size, the index table and
+    # the essence in the header partition, one CBE index segment with Index Start Position and Index Duration 0,
+    # Slice Count 0 and an empty Index Entry Array. The AVC-Intra test frames are 568832 bytes; the CBG size is 600000.
+    run_command(${CREATE_TEST_ESSENCE} -t 8 -d 6 ${prefix}_video)
+    run_command(${RAW2BMX} --regtest -t op1a --aes-3 --kag-size-512 --system-item --xavc-intra-cbg 600000 -f 25
+        -o ${prefix}.mxf --avc_high_422_intra ${prefix}_video -q 24 --pcm ${prefix}_audio
+    )
+    # Header partition: Index Byte Count 512, IndexSID 1, BodySID 2; no body partition
+    # (Index Byte Count, IndexSID, BodyOffset, BodySID)
+    expect_count(${prefix}.mxf
+        "060e2b34020501010d01020101020400[0-9a-f]+000000000000020000000001000000000000000000000002"
+        1 "closed complete header partition holding the index table and the essence")
+    expect_count(${prefix}.mxf "060e2b34020501010d01020101030[0-9a-f]00" 0 "body partitions")
+    # Picture elements of 600000 bytes (BER 83 0927c0)
+    expect_count(${prefix}.mxf "060e2b34010201010d01030115010500830927c0" 6 "600000-byte picture elements")
+    string(REPEAT "00" 8 zero64)
+    expect_count(${prefix}.mxf "3f0c0008${zero64}3f0d0008${zero64}3f050004" 1
+        "Index Start Position and Index Duration 0")
+    expect_count(${prefix}.mxf "3f080001003f0e000100" 1 "Slice Count 0 and PosTableCount 0")
+    expect_count(${prefix}.mxf "3f0a0008${zero64}" 1 "empty Index Entry Array")
+    # A frame larger than the CBG size is refused
+    execute_process(COMMAND ${RAW2BMX} --regtest -t op1a --xavc-intra-cbg 500000 -f 25 -o ${prefix}_small.mxf
+            --avc_high_422_intra ${prefix}_video
+        OUTPUT_QUIET ERROR_VARIABLE err RESULT_VARIABLE ret)
+    if(ret EQUAL 0 OR NOT err MATCHES "exceeds the CBG coded frame size")
+        message(FATAL_ERROR "a frame larger than the CBG size was not refused (${ret}): ${err}")
+    endif()
+
 elseif(AES3_TEST STREQUAL "raw2bmx_op1a_rdd32_50p")
     # At 50p the system item's timecode (User Date, CP tag 0x81, SMPTE ST 12 in ST 331 order) runs at 25 and the
     # field mark (bit 7 of the hours byte at 25) is set on the second frame of each pair (SMPTE RDD 32 5.3.3).

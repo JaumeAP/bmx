@@ -271,6 +271,10 @@ int mxf_write_index_table_segment(MXFFile *mxfFile, const MXFIndexTableSegment *
             entry = entry->next;
         }
     }
+    else if (segment->forceWriteEmptyIndexEntryArray)
+    {
+        segmentLen += 22; /* SliceCount, PosTableCount and the empty array header */
+    }
     else if (segment->forceWriteSliceCount)
     {
         segmentLen += 5;
@@ -314,6 +318,13 @@ int mxf_write_index_table_segment(MXFFile *mxfFile, const MXFIndexTableSegment *
     CHK_ORET(mxf_write_local_tl(mxfFile, 0x3f07, 4));
     CHK_ORET(mxf_write_uint32(mxfFile, segment->bodySID));
     if (segment->indexEntryArray != NULL)
+    {
+        CHK_ORET(mxf_write_local_tl(mxfFile, 0x3f08, 1));
+        CHK_ORET(mxf_write_uint8(mxfFile, segment->sliceCount));
+        CHK_ORET(mxf_write_local_tl(mxfFile, 0x3f0e, 1));
+        CHK_ORET(mxf_write_uint8(mxfFile, segment->posTableCount));
+    }
+    else if (segment->forceWriteEmptyIndexEntryArray)
     {
         CHK_ORET(mxf_write_local_tl(mxfFile, 0x3f08, 1));
         CHK_ORET(mxf_write_uint8(mxfFile, segment->sliceCount));
@@ -390,6 +401,12 @@ int mxf_write_index_table_segment(MXFFile *mxfFile, const MXFIndexTableSegment *
             }
             entry = entry->next;
         }
+    }
+    else if (segment->forceWriteEmptyIndexEntryArray)
+    {
+        CHK_ORET(mxf_write_local_tl(mxfFile, 0x3f0a, 8));
+        CHK_ORET(mxf_write_uint32(mxfFile, 0));
+        CHK_ORET(mxf_write_uint32(mxfFile, 0));
     }
 
     return 1;

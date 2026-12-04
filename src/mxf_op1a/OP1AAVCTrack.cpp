@@ -54,6 +54,7 @@ OP1AAVCTrack::OP1AAVCTrack(OP1AFile *file, uint32_t track_index, uint32_t track_
     mTrackNumber = MXF_MPEG_PICT_TRACK_NUM(0x01, MXF_MPEG_PICT_FRAME_WRAPPED_EE_TYPE, 0x00);
     mEssenceElementKey = VIDEO_ELEMENT_KEY;
     mWriterHelper.SetDescriptorHelper(dynamic_cast<AVCMXFDescriptorHelper*>(mDescriptorHelper));
+    mCBGFrameSize = 0;
 
     log_warn("AVC support is work-in-progress\n");
 }
@@ -77,12 +78,19 @@ void OP1AAVCTrack::SetPPS(const unsigned char *data, uint32_t size)
     mWriterHelper.SetPPS(data, size);
 }
 
+void OP1AAVCTrack::SetCBGFrameSize(uint32_t size)
+{
+    mCBGFrameSize = size;
+    mWriterHelper.SetCBGFrameSize(size);
+}
+
 void OP1AAVCTrack::PrepareWrite(uint8_t track_count)
 {
     CompleteEssenceKeyAndTrackNum(track_count);
 
-    mCPManager->RegisterPictureTrackElement(mTrackIndex, mEssenceElementKey, false);
-    mIndexTable->RegisterPictureTrackElement(mTrackIndex, false, true);
+    bool is_cbe = (mCBGFrameSize > 0);
+    mCPManager->RegisterPictureTrackElement(mTrackIndex, mEssenceElementKey, is_cbe);
+    mIndexTable->RegisterPictureTrackElement(mTrackIndex, is_cbe, !is_cbe);
 }
 
 void OP1AAVCTrack::WriteSamplesInt(const unsigned char *data, uint32_t size, uint32_t num_samples)
@@ -91,6 +99,31 @@ void OP1AAVCTrack::WriteSamplesInt(const unsigned char *data, uint32_t size, uin
     BMX_CHECK(data && size);
 
     mWriterHelper.ProcessFrame(data, size);
+
+    if (mCBGFrameSize > 0) {
+        // Intra CBG: pad the access unit with trailing zero bytes (ITU-T H.264 Annex B trailing_zero_8bits) to the
+        // constant coded frame size. The index table is CBE, so no index entries are written.
+        BMX_CHECK_M(size <= mCBGFrameSize,
+                    ("AVC frame size %u exceeds the CBG coded frame size %u", size, mCBGFrameSize));
+        if (mCBGPadding.size() < mCBGFrameSize - size)
+            mCBGPadding.resize(mCBGFrameSize - size, 0);
+
+        CDataBuffer data_array[2];
+        data_array[0].data = (unsigned char*)data;
+        data_array[0].size = size;
+        data_array[1].data = mCBGPadding.empty() ? 0 : &mCBGPadding[0];
+        data_array[1].size = mCBGFrameSize - size;
+        mCPManager->WriteSample(mTrackIndex, data_array, data_array[1].size > 0 ? 2 : 1);
+
+        int64_t position;
+        int8_t temporal_offset;
+        int8_t key_frame_offset;
+        uint8_t flags;
+        MPEGFrameType frame_type;
+        while (mWriterHelper.TakeCompleteIndexEntry(&position, &temporal_offset, &key_frame_offset, &flags, &frame_type))
+        {}
+        return;
+    }
 
 
     // update previous index entries and get the current index
@@ -128,6 +161,8 @@ void OP1AAVCTrack::CompleteWrite()
     int8_t key_frame_offset;
     uint8_t flags;
     MPEGFrameType frame_type;
-    while (mWriterHelper.TakeCompleteIndexEntry(&position, &temporal_offset, &key_frame_offset, &flags, &frame_type))
-        mIndexTable->UpdateIndexEntry(mTrackIndex, position, temporal_offset, key_frame_offset, flags);
+    while (mWriterHelper.TakeCompleteIndexEntry(&position, &temporal_offset, &key_frame_offset, &flags, &frame_type)) {
+        if (mCBGFrameSize == 0)
+            mIndexTable->UpdateIndexEntry(mTrackIndex, position, temporal_offset, key_frame_offset, flags);
+    }
 }

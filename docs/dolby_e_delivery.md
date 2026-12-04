@@ -123,10 +123,19 @@ equals the decode of the source WAVE, except at the end, where the file is cut t
   non-audio status (`3` FIXED, `0x83`).
 * The index table follows the essence in a body partition of its own (RDD 32 7.3.2), and the file ends with a
   random index pack.
-* `--avc_high_422_intra` always gives a VBE index, the layout of XAVC Intra VBR and Long GOP (RDD 32 7.3.1.3).
-  XAVC Intra CBG uses a CBE picture item with the essence in the header partition (RDD 32 7.3.1.1), which raw2bmx
-  has no option to write. Reading and re-wrapping a real XAVC Intra CBG file has not been checked: no such file
-  was available.
+* `--avc_high_422_intra` alone gives a VBE index, the layout of XAVC Intra VBR and Long GOP (RDD 32 7.3.1.3).
+* `--xavc-intra-cbg <size>` writes XAVC Intra CBG (RDD 32 7.3.1.1, 7.4.2), for AVC High 10 or High 4:2:2 Intra
+  video in OP-1A:
+  * each frame is padded with trailing zero bytes (H.264 Annex B `trailing_zero_8bits`) to `<size>`, the coded
+    frame size of the operating point (RDD 32 Tables C.2 and C.3, e.g. `1250304` for 4K Class 300 and `1999872` for
+    4K Class 480); a larger frame stops the wrap;
+  * the index table and the essence go in the header partition, with no body partition;
+  * one CBE index segment with Index Start Position and Index Duration `0`, the Edit Unit Byte Count, Slice Count
+    `0` and an empty Index Entry Array, in a 512-byte index;
+  * without HRD parameters in the SPS, AVC Maximum Bitrate is the coded frame size x the rounded frame rate x 8
+    (RDD 32 Table D.4 note).
+  Checked with 4K 50p video at Class 300: the decoded frames equal those of the input stream and `mxf2raw -i` reads
+  the file. A real XAVC Intra CBG file from a Sony device has not been compared: none was available.
 * The system item follows RDD 32 5.3 (SMPTE ST 385, ST 326):
   * a 57-byte System Metadata Pack with bitmap `0x5C`, the content package rate, a continuity count rising by one
     per frame, the `MultipleWrappings` label of the Multiple Descriptor, a zero Creation Date, and the timecode in

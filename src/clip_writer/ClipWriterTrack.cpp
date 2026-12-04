@@ -559,6 +559,16 @@ void ClipWriterTrack::SetUseAVCSubDescriptor(bool enable)
     }
 }
 
+void ClipWriterTrack::SetAVCCBGFrameSize(uint32_t size)
+{
+    OP1AAVCTrack *avc_track = 0;
+    if (mClipType == CW_OP1A_CLIP_TYPE)
+        avc_track = dynamic_cast<OP1AAVCTrack*>(mOP1ATrack);
+    if (!avc_track)
+        BMX_EXCEPTION(("AVC Intra CBG requires an OP-1A AVC track"));
+    avc_track->SetCBGFrameSize(size);
+}
+
 void ClipWriterTrack::SetAFD(uint8_t afd)
 {
     switch (mClipType)
