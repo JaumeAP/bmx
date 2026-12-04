@@ -14,6 +14,7 @@
 * The group reader (bmxtranswrap `--group`) runs at the picture rate when the lower-rate members hold only frame-wrapped PCM sound at an integer fraction of it (e.g. 25 Hz sound with 50p video), splitting each sound frame; before, the clip took the sound rate and dropped the video
 * Added raw2bmx `--sound-coding <ul>` to set the sound descriptor's Sound Essence Coding (SMPTE ST 382 7.2.1), e.g. the Dolby E label, in OP-1A files; RDD 9 clips do not write it (RDD 9 section 7) and bmxtranswrap does not copy it
 * Added raw2bmx `--system-item` to write a CP system item in OP-1A files (SMPTE RDD 32 7.1)
+* The OP-1A system item (raw2bmx and bmxtranswrap `--system-item`) sets the timecode's field mark on the second frame of each pair above 30 Hz, where its timecode runs at half the frame rate (SMPTE RDD 32 5.3.3); before, both frames of a pair carried the same timecode
 * OP-1A files written with `--aes-3` carry Channel Status Mode `1` (MINIMUM) and Fixed Channel Status Data (byte 0 `0x85`) on PCM AES3 descriptors, as RDD 9 files do (SMPTE RDD 32 Annex B)
 * The Dolby E delivery script's `uhd` profile uses `-t op1a --aes-3 --kag-size-512 --system-item` (SMPTE RDD 32 structure)
 * mxf2raw `-i` lists a sound track's `aes3_non_audio` word length and `sound_coding` label when its descriptor has them; the MXF reader exposes the label as `MXFSoundTrackInfo::sound_coding`
