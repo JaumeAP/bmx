@@ -92,6 +92,8 @@ jobs:
       - uses: actions/checkout@v6.0.2
         with:
           fetch-depth: 0
+          # test/frame337: Dolby's example Dolby E carriers for the dolby_e_carriers tests
+          submodules: true
 
       - name: Configure
         shell: bash

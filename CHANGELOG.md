@@ -21,6 +21,7 @@
 * The Dolby E delivery script's `uhd` profile uses `-t op1a --aes-3 --kag-size-512 --system-item` (SMPTE RDD 32 structure)
 * The Dolby E delivery script takes `-g SIZE` with the `uhd` profile to write XAVC Intra CBG (`raw2bmx --xavc-intra-cbg SIZE`)
 * mxf2raw `-i` lists a sound track's `aes3_non_audio` word length and `sound_coding` label when its descriptor has them; the MXF reader exposes the label as `MXFSoundTrackInfo::sound_coding`
+* Added the `test/frame337` submodule (DolbyLaboratories/frame337, BSD-3-Clause) and the `dolby_e_carriers` tests: Dolby's example Dolby E carriers at 23.976, 24, 25, 29.97 and 30 fps (20-bit) and 25 fps (16-bit) wrapped as a marked AES3 pair in OP-1A, RDD 9 and the delivery script's audio profile, each extracted pair equal to its carrier; the tests are skipped when the submodule is not checked out, and the build and test workflow checks it out
 
 ### Bug fixes
 
