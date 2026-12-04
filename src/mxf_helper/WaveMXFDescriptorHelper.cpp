@@ -201,8 +201,8 @@ void WaveMXFDescriptorHelper::UpdateFileDescriptor()
     if (mAES3NonAudioWordLength > 0) {
         // Non-PCM data such as Dolby E. Channel status (bit 0 is the least significant bit of each byte):
         // Byte 0 (SMPTE ST 337 6.2, EBU Tech 3250 byte 0): bit 0 professional use, bit 1 non-audio, bits 2-4 '000'
-        // (emphasis not indicated, required by ST 337 for non-PCM data), bit 5 '0' (locked), bits 6-7 '01' (48 kHz):
-        // 0x83.
+        // (emphasis not indicated, required by ST 337 for non-PCM data), bit 5 '0' when locked and '1' when unlocked,
+        // bits 6-7 '01' (48 kHz): 0x83 locked, 0xa3 unlocked.
         // Byte 2 (EBU Tech 3250 byte 2): bits 0-2 the maximum word length ('000' 20 bits, '001' = bit 2: 24 bits),
         // bits 3-5 the word length within it ('100' = bit 3: 16 of 20, '101' = bits 3 and 5: 20 of 20 or 24 of 24):
         // 16 bits 0x08, 20 bits 0x28, 24 bits 0x2c.
@@ -210,7 +210,9 @@ void WaveMXFDescriptorHelper::UpdateFileDescriptor()
         // first), as the examples of EBU Tech 3250 Appendix 1 give.
         mxfAES3FixedData fixed_channel_status_data;
         memset(&fixed_channel_status_data, 0, sizeof(fixed_channel_status_data));
-        fixed_channel_status_data.bytes[0] = 0x83;
+        // Bit 5 follows the descriptor's Locked property: 0 when locked (the default), 1 when unlocked (SMPTE ST 382 Table 5).
+        bool locked = HaveSetLocked() ? GetLocked() : true;
+        fixed_channel_status_data.bytes[0] = locked ? 0x83 : 0xa3;
         if (mAES3NonAudioWordLength == 16)
             fixed_channel_status_data.bytes[2] = 0x08;
         else if (mAES3NonAudioWordLength == 20)
