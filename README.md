@@ -85,7 +85,7 @@ details, with the value written for each item, are in [Dolby E in MXF deliveries
 | SMPTE ST 377-1:2019 MXF File Format | partitions, header metadata, index tables | every file written (bmx itself) |
 | SMPTE ST 378:2004 MXF Operational Pattern 1a | operational pattern label | `-t op1a` output, the `uhd` profile of the delivery script |
 | SMPTE ST 382:2023 Mapping AES3 and Broadcast Wave Audio into the MXF Generic Container | Table 1 element types; 6.2 audio sample sequences; 7.2.1 Sound Essence Coding; 9.3.5 Tables 4 and 5 channel status; Annex A descriptor items | AES3 elements and AES3 audio descriptor of marked tracks; Channel Status Mode `3` FIXED with 24 bytes per channel; `--sound-coding` (item `3D06`); the split of a sound frame over two edit units |
-| SMPTE ST 337:2015 Format for Non-PCM Audio and Data in an AES3 Serial Digital Audio Interface | 6.2 channel status of non-PCM data | byte 0 `0x83` (professional, non-audio, emphasis bits `000`, 48 kHz), byte 2 word length, the other bytes `0`, byte 23 a valid CRCC |
+| SMPTE ST 337:2015 Format for Non-PCM Audio and Data in an AES3 Serial Digital Audio Interface | 6.2 channel status of non-PCM data | byte 0 `0x83` locked or `0xA3` unlocked (professional, non-audio, emphasis bits `000`, 48 kHz; bit 5 from the Locked property, ST 382 Table 5), byte 2 word length, the other bytes `0`, byte 23 a valid CRCC |
 | SMPTE ST 338 Format for Non-PCM Audio and Data in AES3, Data Types | data type 28 (Dolby E) | the data the mark is meant for; the `DolbyECompressedAudio` label belongs to its family in the SMPTE Labels Register |
 | EBU Tech 3250 Specification of the digital audio interface (the AES/EBU interface) | channel status bytes 0 and 2; Appendix 1 CRCC | byte 2 `0x08` / `0x28` / `0x2C` for 16 / 20 / 24 bits; the CRCC, which reproduces both worked examples of Appendix 1 |
 | SMPTE Labels Register | `urn:smpte:ul:060e2b34.04010101.04020202.03021c00` `DolbyECompressedAudio` | the value documented for `--sound-coding` with Dolby E; the option takes any label |
@@ -98,7 +98,7 @@ details, with the value written for each item, are in [Dolby E in MXF deliveries
 Where the documents disagree, the standard wins over the registered disclosure document:
 
 * RDD 9 Annex C and RDD 32 Annex D show an example descriptor with Channel Status Mode MINIMUM and byte 0 `0x87`.
-  ST 337 6.2 requires emphasis bits `000` and a valid CRCC for non-PCM data, so marked tracks get FIXED and `0x83`.
+  ST 337 6.2 requires emphasis bits `000` and a valid CRCC for non-PCM data, so marked tracks get FIXED and `0x83` (`0xA3` when unlocked).
 * RDD 33 4.7 places the sampling frequency in channel status bits 24-27, the consumer layout. In the professional
   layout those bits are the channel number, so byte 3 stays `0` as ST 337 6.2 recommends, and byte 0 states 48 kHz.
 
