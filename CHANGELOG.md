@@ -22,6 +22,7 @@
 * The Dolby E delivery script takes `-g SIZE` with the `uhd` profile to write XAVC Intra CBG (`raw2bmx --xavc-intra-cbg SIZE`)
 * mxf2raw `-i` lists a sound track's `aes3_non_audio` word length and `sound_coding` label when its descriptor has them; the MXF reader exposes the label as `MXFSoundTrackInfo::sound_coding`
 * Added raw2bmx `--opatom` to write an SMPTE ST 390 OP-Atom file with `-t op1a`: one clip-wrapped sound track, the OP-Atom label, the header metadata and the CBE index table in the header partition, the essence in one body partition, the index table repeated in the footer partition and the primary package set (ST 390 6, 8.2.4, 9.1); `OP1AFile` gains `OP1A_OP_ATOM_FLAVOUR`. The Avid OP-Atom writer (`-t avid`) is unchanged
+* The Dolby E delivery script takes an `ed2` profile (Dolby Atmos over Dolby E): a 4-channel WAVE holding the AES1 and AES2 pairs becomes two OP-Atom files, `<name>_AES1.mxf` and `<name>_AES2.mxf`, each one 2-channel AES3 non-audio track with the Dolby E sound coding label (`raw2bmx -t op1a --opatom`). It wraps an already-encoded carrier; the ED2 payload is not public
 
 ### Bug fixes
 

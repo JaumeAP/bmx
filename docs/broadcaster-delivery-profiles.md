@@ -16,6 +16,12 @@ rate and the colour flags. The script does not see the picture content, the loud
 | `op1a-hd` | `op1a`: XDCAM HD422, MPEG-2 422P@HL 1080i, OP1a (not RDD 9) | any number of tracks; 48 kHz, 24 bits | with `-R` only: BT.709 |
 | `uhd` | `op1a` with AVC High 4:2:2 Intra (XAVC Intra, RDD 32 structure) | any number of tracks; 48 kHz | with `-R` only: BT.2020, HLG |
 | `xavc-hd` | `op1a` with AVC High 4:2:2 Intra 1920x1080 (XAVC HD Intra class 100); `-g` required | exactly 10 tracks; 48 kHz, 24 bits; 25 or 50 fps | always: BT.709 |
+| `ed2` | no video; two ST 390 OP-Atom files (`op1a --opatom`), `_AES1` and `_AES2` | 4-channel WAVE split in two 2-channel AES3 non-audio pairs; 48 kHz | none |
+
+`ed2` is not a broadcaster profile: it carries Dolby Atmos over Dolby E (ED2). ST 390 allows one essence track per
+OP-Atom file, so each AES pair is its own file. The ED2 payload (substream pairing and metadata) is not public: the
+script wraps an already-encoded carrier and does not encode it. Verified only with synthetic data: `mxf2raw --info`
+shows 2 channels, `aes3_non_audio` and the Dolby E sound coding label in each file.
 
 ## Status per broadcaster
 
