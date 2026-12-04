@@ -1,16 +1,18 @@
 #!/bin/sh
 # Wraps a video elementary stream and a multichannel WAVE into an MXF file with raw2bmx, one mono track per WAVE
 # channel in order, and marks the chosen tracks as AES3 non-audio (SMPTE ST 337 data such as Dolby E). What each
-# track carries is up to the caller. Two video profiles:
+# track carries is up to the caller. Two video profiles and one sound-only profile:
 #
-#   hd   raw2bmx -t rdd9 (RDD 9, XDCAM HD422 in MXF OP1a) with MPEG-2 422P@HL 1080i video; RDD 9 takes 2, 4 or 8
-#        audio tracks.
+#   hd       raw2bmx -t rdd9 (RDD 9, XDCAM HD422 in MXF OP1a) with MPEG-2 422P@HL 1080i video; RDD 9 takes 2, 4 or
+#            8 audio tracks.
 #   op1a-hd  raw2bmx -t op1a with MPEG-2 422P@HL 1080i video (XDCAM HD422 in MXF OP1a, not RDD 9): any number of
-#        audio tracks, e.g. the 12 of the BSkyB tape layout.
-#   uhd  raw2bmx -t op1a --aes-3 --kag-size-512 --system-item with AVC High 4:2:2 Intra video (the XAVC Intra
-#        class; SMPTE RDD 32 structure). -g SIZE makes it XAVC Intra CBG (--xavc-intra-cbg SIZE).
+#            audio tracks, e.g. the 12 of the BSkyB tape layout.
+#   uhd      raw2bmx -t op1a --aes-3 --kag-size-512 --system-item with AVC High 4:2:2 Intra video (the XAVC Intra
+#            class; SMPTE RDD 32 structure). -g SIZE makes it XAVC Intra CBG (--xavc-intra-cbg SIZE).
 #   xavc-hd  raw2bmx -t op1a with AVC High 4:2:2 Intra 1920x1080 video (XAVC HD Intra class 100) in OP1a. -g SIZE
-#        is required: the coded frame size of the CBG operating point is not given in this repository.
+#            is required: the coded frame size of the CBG operating point is not given in this repository.
+#   audio    raw2bmx -t op1a without video: frame-wrapped sound at the -f edit rate, unmarked tracks as Broadcast
+#            Wave elements and marked tracks as AES3 elements. -s UL sets the marked tracks' Sound Essence Coding.
 #
 # See docs/dolby_e_delivery.md.
 set -eu
@@ -18,24 +20,29 @@ set -eu
 usage() {
     cat <<'EOF'
 usage: dolby_e_delivery.sh hd|op1a-hd|uhd|xavc-hd -o OUTPUT.mxf -v VIDEO -a AUDIO.wav -f RATE [options]
+       dolby_e_delivery.sh audio -o OUTPUT.mxf -a AUDIO.wav -f RATE [options]
 
-  hd|op1a-hd|uhd|xavc-hd
+  hd|op1a-hd|uhd|xavc-hd|audio
                       hd: raw2bmx -t rdd9 with --mpeg2lg_422p_hl_1080i video (2, 4 or 8 audio tracks)
                       op1a-hd: raw2bmx -t op1a with --mpeg2lg_422p_hl_1080i video (any number of audio tracks)
                       uhd: raw2bmx -t op1a --aes-3 --kag-size-512 --system-item with --avc_high_422_intra video
                       xavc-hd: raw2bmx -t op1a with --avc_high_422_intra 1920x1080 video and -g (required);
                       10 audio tracks, 25 or 50 fps
+                      audio: raw2bmx -t op1a with no video; Broadcast Wave elements, AES3 elements for marked tracks
   -o OUTPUT.mxf       output file (must not exist)
-  -v VIDEO            raw video elementary stream for the profile
+  -v VIDEO            raw video elementary stream for the profile (every profile but audio)
   -a AUDIO.wav        24-bit 48 kHz WAVE; channel N becomes track N
-  -f RATE             video frame rate: num, num/den, 23976, 2997, 5994 (as raw2bmx -f takes it) or a decimal
-                      such as 29.97 or 59.94
+  -f RATE             video frame rate, or with audio the edit rate: num, num/den, 23976, 2997, 5994 (as raw2bmx -f
+                      takes it) or a decimal such as 29.97 or 59.94
   -m TRACKS           tracks (1-based) to mark as AES3 non-audio: a comma-separated list of numbers and ranges,
                       e.g. 3,4 or 3-8 (default: none)
   -b BITS             word length for the non-audio channel status: 16, 20 or 24 (required with -m)
   -e RATE             frame rate of the data in the marked tracks (e.g. a Dolby E carrier); checked against -f:
                       the video must run at the same rate, or at twice it for 50, 59.94 or 60 video only (e.g. 25 in
-                      25 or 50p, 30000/1001 in 29.97 or 59.94p, 24 in 24p). Without -e nothing is checked
+                      25 or 50p, 30000/1001 in 29.97 or 59.94p, 24 in 24p); with audio the edit rate must equal it.
+                      Without -e nothing is checked
+  -s UL               audio only: Sound Essence Coding of the marked tracks (raw2bmx --sound-coding, SMPTE ST 382
+                      7.2.1), e.g. urn:smpte:ul:060e2b34.04010101.04020202.03021c00 for Dolby E (requires -m)
   -g SIZE             uhd and xavc-hd: XAVC Intra CBG (raw2bmx --xavc-intra-cbg, SMPTE RDD 32 7.3.1.1): every frame
                       padded to SIZE bytes, the coded frame size of the operating point (RDD 32 Tables C.2, C.3 for
                       uhd, e.g. 1250304 for 4K Class 300 or 1999872 for 4K Class 480). Required for xavc-hd, which
@@ -44,9 +51,10 @@ usage: dolby_e_delivery.sh hd|op1a-hd|uhd|xavc-hd -o OUTPUT.mxf -v VIDEO -a AUDI
   -c CHANNELS         channel count of AUDIO.wav when its header cannot be read
   -r RAW2BMX          raw2bmx binary (default: raw2bmx on PATH)
   -n                  print the raw2bmx command instead of running it
-  -R                  RTVE MXF settings (RTVE technical specification of 07/07/2026, sections 1 and 2): colour
-                      metadata (hd: BT.709 primaries, coding equations and transfer; uhd: BT.2020 primaries and
-                      coding equations, HLG transfer) and a 24-bit WAVE. Timecode is 00:00:00:00 unless -t says otherwise
+  -R                  not with audio: RTVE MXF settings (RTVE technical specification of 07/07/2026, sections 1 and
+                      2): colour metadata (hd: BT.709 primaries, coding equations and transfer; uhd: BT.2020
+                      primaries and coding equations, HLG transfer) and a 24-bit WAVE. Timecode is 00:00:00:00
+                      unless -t says otherwise
 EOF
     exit 2
 }
@@ -86,8 +94,10 @@ case ${profile} in
     # SMPTE RDD 32 (XAVC MXF): KAG 512, a CP system item and AES3 sound elements (7.1, Annex B).
     uhd) clip=op1a; videoOption=--avc_high_422_intra; clipOptions="--aes-3 --kag-size-512 --system-item" ;;
     xavc-hd) clip=op1a; videoOption=--avc_high_422_intra; clipOptions= ;;
+    # Sound only: OP-1A frame-wrapped at the -f edit rate, Broadcast Wave elements unless a track is marked.
+    audio) clip=op1a; videoOption=; clipOptions= ;;
     -h | --help) usage ;;
-    *) fail "profile must be hd, op1a-hd, uhd or xavc-hd" ;;
+    *) fail "profile must be hd, op1a-hd, uhd, xavc-hd or audio" ;;
 esac
 
 output=
@@ -97,6 +107,7 @@ rate=
 tracks=
 bits=
 dataRate=
+soundCoding=
 cbgSize=
 timecode=00:00:00:00
 channels=
@@ -104,7 +115,7 @@ bitsPerSample=
 raw2bmx=raw2bmx
 dryRun=0
 rtve=0
-while getopts o:v:a:f:m:b:e:g:t:c:r:nhR option; do
+while getopts o:v:a:f:m:b:e:s:g:t:c:r:nhR option; do
     case ${option} in
         o) output=${OPTARG} ;;
         v) video=${OPTARG} ;;
@@ -113,6 +124,7 @@ while getopts o:v:a:f:m:b:e:g:t:c:r:nhR option; do
         m) tracks=${OPTARG} ;;
         b) bits=${OPTARG} ;;
         e) dataRate=${OPTARG} ;;
+        s) soundCoding=${OPTARG} ;;
         g) cbgSize=${OPTARG} ;;
         t) timecode=${OPTARG} ;;
         c) channels=${OPTARG} ;;
@@ -122,8 +134,19 @@ while getopts o:v:a:f:m:b:e:g:t:c:r:nhR option; do
         *) usage ;;
     esac
 done
-[ -n "${output}" ] && [ -n "${video}" ] && [ -n "${audio}" ] && [ -n "${rate}" ] || usage
-[ -f "${video}" ] || fail "no video file: ${video}"
+[ -n "${output}" ] && [ -n "${audio}" ] && [ -n "${rate}" ] || usage
+if [ "${profile}" = audio ]; then
+    [ -z "${video}" ] || fail "-v does not apply to the audio profile"
+    [ "${rtve}" -eq 0 ] || fail "-R applies only to the video profiles"
+else
+    [ -n "${video}" ] || usage
+    [ -f "${video}" ] || fail "no video file: ${video}"
+    [ -z "${soundCoding}" ] || fail "-s applies only to the audio profile"
+fi
+if [ -n "${soundCoding}" ]; then
+    [ -n "${tracks}" ] || fail "-s applies only with -m"
+    case ${soundCoding} in urn:smpte:ul:*) ;; *) fail "-s takes a label such as urn:smpte:ul:060e2b34.04010101.04020202.03021c00" ;; esac
+fi
 [ -f "${audio}" ] || fail "no audio file: ${audio}"
 [ -e "${output}" ] && fail "output exists: ${output}"
 if [ -n "${tracks}" ]; then
@@ -158,6 +181,9 @@ if [ -n "${dataRate}" ]; then
     [ -n "${dataRational}" ] || fail "invalid data frame rate: ${dataRate}"
     left=$((videoNumerator * ${dataRational#* }))
     right=$((${dataRational% *} * videoDenominator))
+    # Without video the edit rate is the data's own.
+    [ "${profile}" != audio ] || [ "${left}" -eq "${right}" ] ||
+        fail "data at ${dataRate} does not fit the edit rate ${rate}: the audio profile needs the same rate"
     [ "${left}" -eq "${right}" ] || [ "${left}" -eq $((2 * right)) ] ||
         fail "data at ${dataRate} does not fit video at ${rate}: the video must run at the same rate or twice it"
     # Twice the data rate is defined for 50, 59.94 and 60 video only (SMPTE RDD 33 Table 4, RDD 19); no Dolby or
@@ -253,10 +279,18 @@ esac
 
 # clipOptions and videoColour are unquoted on purpose: each holds whole options separated by spaces.
 # shellcheck disable=SC2086
-set -- "${raw2bmx}" -t "${clip}" ${clipOptions} -f "${rate}" -y "${timecode}" -o "${output}" --track-map "${map}" \
-    ${videoColour} "${videoOption}" "${video}" --wave "${audio}"
+set -- "${raw2bmx}" -t "${clip}" ${clipOptions} -f "${rate}" -y "${timecode}" -o "${output}" --track-map "${map}"
+if [ -n "${videoOption}" ]; then
+    # shellcheck disable=SC2086
+    set -- "$@" ${videoColour} "${videoOption}" "${video}"
+fi
+set -- "$@" --wave "${audio}"
 if [ "${marked}" != " " ]; then
-    set -- "$@" --aes3-non-audio "${bits}" --wave "${audio}"
+    set -- "$@" --aes3-non-audio "${bits}"
+    if [ -n "${soundCoding}" ]; then
+        set -- "$@" --sound-coding "${soundCoding}"
+    fi
+    set -- "$@" --wave "${audio}"
 fi
 if [ "${dryRun}" -eq 1 ]; then
     printf '%s\n' "$*"

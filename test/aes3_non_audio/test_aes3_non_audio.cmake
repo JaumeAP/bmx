@@ -298,6 +298,56 @@ elseif(AES3_TEST STREQUAL "raw2bmx_op1a_rdd32_50p")
     expect_count(${prefix}.mxf "${user_date}[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]80" 12
         "frames with field mark")
 
+elseif(AES3_TEST STREQUAL "delivery_audio")
+    # The delivery script's audio profile: a 4-channel WAVE becomes an OP-1A file of four frame-wrapped mono tracks
+    # with no picture, tracks 1-2 Broadcast Wave elements and tracks 3-4 AES3 elements marked as 20-bit non-audio data
+    # with the Dolby E Sound Essence Coding (-s).
+    set(script "${TEST_SOURCE_DIR}/../../meta/dolby_e_delivery/dolby_e_delivery.sh")
+    set(label "060e2b34040101010402020203021c00")
+    run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}.wav
+        -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio
+    )
+    file(REMOVE ${prefix}.mxf)
+    run_command(sh ${script} audio -r ${RAW2BMX} -o ${prefix}.mxf -a ${prefix}.wav -f 25 -m 3-4 -b 20 -e 25
+        -s urn:smpte:ul:060e2b34.04010101.04020202.03021c00
+    )
+    expect_count(${prefix}.mxf "060e2b34040101010d01020101010900" 5
+        "OP-1A labels (preface; header, index, essence and footer partition packs)")
+    expect_count(${prefix}.mxf "060e2b34010201010d01030115" 0 "picture elements")
+    expect_count(${prefix}.mxf "060e2b34010201010d01030116[0-9a-f][0-9a-f]01[0-9a-f][0-9a-f]" 48 "BWF sound elements")
+    expect_count(${prefix}.mxf "060e2b34010201010d01030116[0-9a-f][0-9a-f]03[0-9a-f][0-9a-f]" 48 "AES3 sound elements")
+    status_pattern(20 status)
+    expect_count(${prefix}.mxf "${status}" 2 "20-bit non-audio channel status")
+    expect_count(${prefix}.mxf "3d060010${label}" 2 "Sound Essence Coding of the marked tracks")
+
+    # Every track carries its WAVE channel unchanged.
+    run_command(${MXF2RAW} --ess-out ${prefix}_out ${prefix}.mxf)
+    file(READ ${prefix}_audio in_bytes HEX)
+    foreach(track 0 1 2 3)
+        file(READ ${prefix}_out_a${track}.raw out_bytes HEX)
+        if(NOT out_bytes STREQUAL in_bytes)
+            message(FATAL_ERROR "track ${track} of the audio delivery differs from its WAVE channel")
+        endif()
+    endforeach()
+
+    # Options that do not apply without video are refused, and so is -s with a video profile.
+    foreach(case
+            "audio;-v;${prefix}_audio;-m;3-4;-b;20|-v does not apply"
+            "audio;-R|-R applies only"
+            "audio;-s;urn:smpte:ul:060e2b34.04010101.04020202.03021c00|-s applies only with -m"
+            "audio;-m;3-4;-b;20;-e;50|the audio profile needs the same rate"
+            "hd;-v;${prefix}_audio;-m;3-4;-b;20;-s;urn:smpte:ul:060e2b34.04010101.04020202.03021c00|-s applies only to the audio profile")
+        string(REPLACE "|" ";" parts "${case}")
+        list(POP_BACK parts expected)
+        list(POP_FRONT parts profile)
+        execute_process(COMMAND sh ${script} ${profile} -n -r ${RAW2BMX} -o ${prefix}_refused.mxf -a ${prefix}.wav -f 25
+                ${parts}
+            OUTPUT_QUIET ERROR_VARIABLE err RESULT_VARIABLE ret)
+        if(ret EQUAL 0 OR NOT err MATCHES "${expected}")
+            message(FATAL_ERROR "${profile} ${parts} was not refused with '${expected}' (${ret}): ${err}")
+        endif()
+    endforeach()
+
 else()
     message(FATAL_ERROR "unknown test ${AES3_TEST}")
 endif()
