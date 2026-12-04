@@ -54,8 +54,8 @@ public:
     void SetHeader(const unsigned char *data, uint32_t size);
     void SetSPS(const unsigned char *data, uint32_t size);
     void SetPPS(const unsigned char *data, uint32_t size);
-    // Intra CBG (SMPTE RDD 32 C.1): every frame is padded with zero bytes to this coded frame size and the picture
-    // element is indexed as constant bytes per element. 0 (default) means variable size.
+    // Intra CBG (SMPTE RDD 32 C.1): every frame is padded with a filler data NAL unit to this coded frame size and
+    // the picture element is indexed as constant bytes per element. 0 (default) means variable size.
     void SetCBGFrameSize(uint32_t size);
 
 protected:

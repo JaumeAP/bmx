@@ -248,7 +248,8 @@ elseif(AES3_TEST STREQUAL "raw2bmx_op1a_rdd32")
     endif()
 
 elseif(AES3_TEST STREQUAL "raw2bmx_op1a_xavc_cbg")
-    # XAVC Intra CBG (SMPTE RDD 32 7.3.1.1, 7.4.2): each AVC frame padded to the coded frame size, the index table and
+    # XAVC Intra CBG (SMPTE RDD 32 7.3.1.1, 7.4.2): each AVC frame padded with a filler data NAL unit to the coded
+    # frame size, the index table and
     # the essence in the header partition, one CBE index segment with Index Start Position and Index Duration 0,
     # Slice Count 0 and an empty Index Entry Array. The AVC-Intra test frames are 568832 bytes; the CBG size is 600000.
     run_command(${CREATE_TEST_ESSENCE} -t 8 -d 6 ${prefix}_video)
@@ -263,6 +264,8 @@ elseif(AES3_TEST STREQUAL "raw2bmx_op1a_xavc_cbg")
     expect_count(${prefix}.mxf "060e2b34020501010d01020101030[0-9a-f]00" 0 "body partitions")
     # Picture elements of 600000 bytes (BER 83 0927c0)
     expect_count(${prefix}.mxf "060e2b34010201010d01030115010500830927c0" 6 "600000-byte picture elements")
+    # Padding: one filler data NAL unit per frame (start code, NAL header 0x0c, 0xff bytes, 0x80)
+    expect_count(${prefix}.mxf "000000010cffffffff" 6 "filler data NAL units")
     string(REPEAT "00" 8 zero64)
     expect_count(${prefix}.mxf "3f0c0008${zero64}3f0d0008${zero64}3f050004" 1
         "Index Start Position and Index Duration 0")
