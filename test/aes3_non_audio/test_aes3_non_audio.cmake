@@ -90,7 +90,26 @@ if(AES3_TEST STREQUAL "raw2bmx_op1a")
         expect_count(${prefix}_${bits}.mxf "${status}" 1 "${bits}-bit non-audio channel status")
         expect_count(${prefix}_${bits}.mxf "${fixed_mode}" 1 "FIXED channel status mode")
         expect_count(${prefix}_${bits}.mxf "${old_status}" 0 "channel status with byte 0 0x87")
+        # The reader decodes the word length back from byte 2.
+        execute_process(COMMAND ${MXF2RAW} -i ${prefix}_${bits}.mxf OUTPUT_VARIABLE info RESULT_VARIABLE ret)
+        if(NOT ret EQUAL 0 OR NOT info MATCHES "aes3_non_audio *: ${bits}\n")
+            message(FATAL_ERROR "mxf2raw does not read back ${bits} bits (${ret}): ${info}")
+        endif()
     endforeach()
+
+    # A 4-channel track (--track-map 0-3 on a 4-channel WAVE): the Fixed Channel Status Data array has one 24-byte
+    # entry per channel (SMPTE ST 382 A.2 Table A.3: N is the Channel Count), each with the 20-bit non-audio status.
+    run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}_4.wav
+        -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio)
+    run_command(${RAW2BMX} --regtest -t op1a -f 25 -o ${prefix}_4ch.mxf --track-map 0-3 --aes3-non-audio 20 --wave ${prefix}_4.wav)
+    string(REPEAT "00" 20 zeros)
+    string(REPEAT "830028${zeros}db" 4 entries)
+    expect_count(${prefix}_4ch.mxf "0000000400000018${entries}" 1
+        "Fixed Channel Status Data array of 4 entries, each the 20-bit non-audio status")
+    execute_process(COMMAND ${MXF2RAW} -i ${prefix}_4ch.mxf OUTPUT_VARIABLE info RESULT_VARIABLE ret)
+    if(NOT ret EQUAL 0 OR NOT info MATCHES "channel_count *: 4\n" OR NOT info MATCHES "aes3_non_audio *: 20\n")
+        message(FATAL_ERROR "4-channel marked track (${ret}): ${info}")
+    endif()
 
     # Unlocked audio (--locked false, SMPTE ST 382 Table 5): byte 0 0xa3 (bit 5 set), byte 2 0x28 for 20 bits and the
     # EBU Tech 3250 CRCC 0xad.
@@ -421,6 +440,20 @@ elseif(AES3_TEST STREQUAL "raw2bmx_op1a_rdd32")
     status_pattern(20 status)
     expect_count(${prefix}.mxf "${status}" 1 "20-bit non-audio channel status")
     expect_count(${prefix}.mxf "${fixed_mode}" 1 "FIXED channel status mode")
+    # System Metadata Pack (SMPTE ST 385 via RDD 32 5.3.3): BER length 57, bitmap 0x5C, content package rate 0x04
+    # (25, index 2), type 00, channel handle 0000, then the continuity count 0000 to 0017 over the 24 packages.
+    set(system_pack "060e2b34020501010d01030104010100830000395c04000000")
+    expect_count(${prefix}.mxf "${system_pack}[0-9a-f][0-9a-f][0-9a-f][0-9a-f]060e2b34" 24 "system metadata packs")
+    expect_count(${prefix}.mxf "${system_pack}0000060e2b34" 1 "continuity count 0")
+    expect_count(${prefix}.mxf "${system_pack}0017060e2b34" 1 "continuity count 23")
+    # With a data item (ST 436 ANC data) the bitmap is 0x5E.
+    run_command(${CREATE_TEST_ESSENCE} -t 43 -d 24 ${prefix}_anc)
+    run_command(${RAW2BMX} --regtest -t op1a --aes-3 --kag-size-512 --system-item -f 25 -o ${prefix}_anc.mxf
+        --avci100_1080p ${prefix}_video
+        --anc-const 24 --anc ${prefix}_anc
+        -q 24 --pcm ${prefix}_audio
+    )
+    expect_count(${prefix}_anc.mxf "060e2b34020501010d01030104010100830000395e04" 24 "system metadata bitmap 0x5E with a data item")
     # Package Metadata Set with one block (key byte 16 = 01, length 0x43): CP tag 0x83, length 64, an extended UMID
     # (length byte 0x33) with a zero Source Pack (RDD 32 5.3.4); its basic part is the material package UMID.
     # (--regtest makes deterministic UMIDs, so the label is not checked.)
@@ -508,6 +541,15 @@ elseif(AES3_TEST STREQUAL "refusals")
         ${RAW2BMX} --regtest -t avid -f 25 -o ${prefix}_avid -q 24 --aes3-non-audio 20 --pcm ${prefix}_audio)
     expect_refused("bmxtranswrap -t as02 --aes3-non-audio" "${no_aes3}"
         ${BMXTRANSWRAP} --regtest -t as02 --aes3-non-audio 20 -o ${prefix}_as02t ${prefix}_input.mxf)
+    # Only sound carries AES3 channel status: the mark on a picture input is refused, and no file is written.
+    file(REMOVE ${prefix}_picture.mxf)
+    expect_refused("raw2bmx --aes3-non-audio on a picture input"
+        "--aes3-non-audio applies only to sound inputs, not to '${prefix}_avci'"
+        ${RAW2BMX} --regtest -t op1a -f 25 -o ${prefix}_picture.mxf
+            --aes3-non-audio 20 --avci100_1080i ${prefix}_avci -q 24 --pcm ${prefix}_audio)
+    if(EXISTS ${prefix}_picture.mxf)
+        message(FATAL_ERROR "a refused --aes3-non-audio left ${prefix}_picture.mxf")
+    endif()
 
     # --sound-coding takes a UL, in OP-1A clips only.
     foreach(value not-a-label urn:smpte:ul:060e2b34)
@@ -654,6 +696,7 @@ elseif(AES3_TEST STREQUAL "raw2bmx_op1a_rdd32_50p")
         "frames without field mark")
     expect_count(${prefix}.mxf "${user_date}[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]80" 12
         "frames with field mark")
+    expect_count(${prefix}.mxf "060e2b34020501010d01030104010100830000395c0a" 24 "content package rate 0x0A (50, index 5)")
 
 elseif(AES3_TEST STREQUAL "raw2bmx_op1a_rdd32_60p")
     # At 59.94p and 60p the system item's timecode runs at 30 and the field mark (bit 7 of the seconds byte at 30,
@@ -674,6 +717,14 @@ elseif(AES3_TEST STREQUAL "raw2bmx_op1a_rdd32_60p")
             "${rate}: frames without field mark")
         expect_count(${prefix}_${name}.mxf "${user_date}[0-9a-f][0-9a-f][89a-f][0-9a-f]0000" 12
             "${rate}: frames with field mark")
+        # Content package rate: index 6 (60) in bits 1-4, bit 0 set for the 1.001 rate.
+        if(rate STREQUAL "60")
+            set(cp_rate 0c)
+        else()
+            set(cp_rate 0d)
+        endif()
+        expect_count(${prefix}_${name}.mxf "060e2b34020501010d01030104010100830000395c${cp_rate}" 24
+            "${rate}: content package rate 0x${cp_rate}")
     endforeach()
 
 elseif(AES3_TEST STREQUAL "delivery_audio")
@@ -750,6 +801,13 @@ elseif(AES3_TEST STREQUAL "delivery_ard")
     expect_count(${prefix}_hdf01a.mxf "0000000100000018830004${zeros}39" 2 "ARD ZDF Dolby E channel status")
     expect_count(${prefix}_hdf01a.mxf "0000000100000018850004${zeros}60" 6 "ARD ZDF PCM channel status")
     expect_count(${prefix}_hdf01a.mxf "0010${label}" 2 "Dolby E Sound Essence Coding")
+    # ARD byte 2 is 0x04 whatever -b says (HDF01a): the reader decodes it as 24 bits, the maximum with the length not
+    # indicated (EBU Tech 3250 byte 2).
+    execute_process(COMMAND ${MXF2RAW} -i ${prefix}_hdf01a.mxf OUTPUT_VARIABLE info RESULT_VARIABLE ret)
+    string(REGEX MATCHALL "aes3_non_audio *: [0-9]+" marks "${info}")
+    if(NOT ret EQUAL 0 OR NOT marks STREQUAL "aes3_non_audio       : 24;aes3_non_audio       : 24")
+        message(FATAL_ERROR "ARD Dolby E tracks are not read back as 24 bits (${ret}): ${marks}")
+    endif()
     # BT.709 primaries, transfer characteristic and coding equations, once each in the picture descriptor.
     expect_count(${prefix}_hdf01a.mxf "060e2b34040101[0-9a-f][0-9a-f]0401010103030000" 1 "BT.709 colour primaries")
     expect_count(${prefix}_hdf01a.mxf "060e2b34040101[0-9a-f][0-9a-f]0401010101020000" 1 "BT.709 transfer characteristic")

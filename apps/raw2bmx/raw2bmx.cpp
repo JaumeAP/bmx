@@ -4232,6 +4232,19 @@ int main(int argc, const char** argv)
         return 1;
     }
 
+    // Only sound carries AES3 channel status: the mark on a picture or data input would be dropped, so refuse it.
+    for (size_t input_index = 0; input_index < inputs.size(); input_index++) {
+        const RawInput &input = inputs[input_index];
+        if (BMX_OPT_PROP_IS_SET(input.aes3_non_audio) &&
+            input.essence_type != UNKNOWN_ESSENCE_TYPE &&
+            convert_essence_type_to_data_def(input.essence_type) != MXF_SOUND_DDEF)
+        {
+            usage_ref(argv[0]);
+            fprintf(stderr, "--aes3-non-audio applies only to sound inputs, not to '%s'\n", input.filename);
+            return 1;
+        }
+    }
+
     if (clip_type == CW_AS02_CLIP_TYPE || clip_type == CW_AVID_CLIP_TYPE) {
         if (uses_filename_pattern_variables(output_name)) {
             usage_ref(argv[0]);
