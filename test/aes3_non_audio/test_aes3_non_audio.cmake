@@ -527,11 +527,15 @@ elseif(AES3_TEST STREQUAL "delivery_refusals")
             "hd;${v};${w8};-f;25;-m;3-4;-b;20;-e;abc|invalid data frame rate: abc"
             "op1a-hd;${v};${w8};-f;48;-m;3-4;-b;20;-e;24|twice the data rate is defined for 50, 59.94 and 60 video only"
             "op1a-hd;${v};${w8};-f;25;-m;3-4;-b;20;-e;12|the video must run at the same rate or twice it"
+            "op1a-hd;${v};${w8};-f;59.94;-m;3-4;-b;20;-e;30|data at 30 does not fit video at 60000/1001"
+            "op1a-hd;${v};${w8};-f;59.94;-m;3-4;-b;20;-e;59.94|Dolby E has no frame rate above 30"
             "hd;${v};-a;${prefix}_text.wav;-f;25|is not a WAVE file"
             "hd;${v};-a;${prefix}_44k.wav;-f;25|must be 48 kHz"
             "op1a-hd;${v};-a;${prefix}_16bit.wav;-f;25|op1a-hd needs a 24-bit WAVE"
             "xavc-hd;${v};-a;${prefix}_16bit.wav;-f;25;-g;600000|xavc-hd needs a 24-bit WAVE"
             "hd;${v};${w8};-f;25;-R;-a;${prefix}_16bit.wav|hd needs a 24-bit WAVE"
+            "ard-hdf;${v};-a;${prefix}_16bit.wav;-f;25|ard-hdf needs a 24-bit WAVE"
+            "ard-xdf;${v};-a;${prefix}_16bit.wav;-f;50|ard-xdf needs a 24-bit WAVE"
             "hd;-v;${prefix}_missing;${w8};-f;25|no video file"
             "hd;${v};-a;${prefix}_missing.wav;-f;25|no audio file")
         string(REPLACE "|" ";" parts "${case}")
@@ -542,6 +546,21 @@ elseif(AES3_TEST STREQUAL "delivery_refusals")
     endforeach()
     expect_refused("hd with an existing output" "output exists: ${prefix}_exists.mxf"
         sh ${script} hd -n -r ${RAW2BMX} -o ${prefix}_exists.mxf ${v} ${w8} -f 25)
+
+    # The 59.94 family of the -e rule: data at 29.97 fits video at 29.97 (same rate) and at 59.94 (twice it, defined
+    # for 59.94 video by SMPTE RDD 33 Table 4); 59.94 is accepted as a decimal and as 60000/1001.
+    foreach(case
+            "-f;29.97;-e;29.97|-f 30000/1001 "
+            "-f;59.94;-e;29.97|-f 60000/1001 "
+            "-f;60000/1001;-e;30000/1001|-f 60000/1001 ")
+        string(REPLACE "|" ";" parts "${case}")
+        list(POP_BACK parts expected)
+        execute_process(COMMAND sh ${script} op1a-hd -n -r ${RAW2BMX} -o ${prefix}_dry.mxf ${v} ${w8} -m 3-4 -b 20 ${parts}
+            OUTPUT_VARIABLE dry ERROR_VARIABLE err RESULT_VARIABLE ret)
+        if(NOT ret EQUAL 0 OR NOT dry MATCHES "${expected}")
+            message(FATAL_ERROR "op1a-hd dry run (${ret}): ${parts}: ${dry}${err}")
+        endif()
+    endforeach()
 
     # xavc-hd takes the 1920x1080 Class 100 CBG size of RDD 32 Table C.2 at 25 and 50 fps unless -g gives another.
     foreach(case
@@ -686,6 +705,8 @@ elseif(AES3_TEST STREQUAL "delivery_as11")
     run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}_4.wav
         -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio)
     run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}_2.wav -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio)
+    run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}_4_16bit.wav
+        -q 16 --pcm ${prefix}_audio -q 16 --pcm ${prefix}_audio -q 16 --pcm ${prefix}_audio -q 16 --pcm ${prefix}_audio)
     file(WRITE ${prefix}_other_shim.txt "ShimName: UK DPP SD\n")
     # One part from the start timecode, shorter than the 24-frame clip
     file(WRITE ${prefix}_segments.txt "1/1\t00:00:00:02 00:00:00:20\n")
@@ -707,6 +728,7 @@ elseif(AES3_TEST STREQUAL "delivery_as11")
     foreach(case
             "-a;${prefix}_4.wav;-f;50;${metadata}|as11-dpp runs at 25 fps"
             "-a;${prefix}_2.wav;-f;25;${metadata}|as11-dpp takes 4 or 16 audio tracks"
+            "-a;${prefix}_4_16bit.wav;-f;25;${metadata}|as11-dpp needs a 24-bit WAVE"
             "-a;${prefix}_4.wav;-f;25;-m;3-4;-b;20;${metadata}|as11-dpp carries PCM tracks only"
             "-a;${prefix}_4.wav;-f;25;-A;${as11_dir}/as11_core_framework.txt|as11-dpp needs -A, -U and -S"
             "-a;${prefix}_4.wav;-f;25;-A;${prefix}_other_shim.txt;-U;${as11_dir}/ukdpp_framework.txt;-S;${prefix}_segments.txt|ShimName must be UK DPP HD")
@@ -792,6 +814,7 @@ elseif(AES3_TEST STREQUAL "delivery_rtve")
             "rtve-hd;${hd};-R|applies the RTVE settings itself"
             "rtve-uhd;-v;${prefix}_uhd_video;-a;${prefix}_8.wav;-f;50|rtve-uhd takes 16 audio tracks"
             "rtve-uhd;-v;${prefix}_uhd_video;-a;${prefix}_16.wav;-f;25|rtve-uhd runs at 50 fps"
+            "rtve-uhd;-v;${prefix}_uhd_video;-a;${prefix}_8_16bit.wav;-f;50|rtve-uhd needs a 24-bit WAVE"
             "rtve-uhd;${uhd}|give -m 3-4"
             "rtve-uhd;${uhd};-m;5-6;-b;20;-e;25|Dolby E goes only on tracks 3-4"
             "rtve-uhd;${uhd};-m;3-4;-b;20|give -e 25"
