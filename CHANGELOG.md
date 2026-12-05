@@ -50,6 +50,7 @@
 * `OP1AFile` refuses OP-Atom with an incompatible flavour before allocating anything, so the refusal no longer leaks the index table, the content package manager and the file
 * The group reader's split sound frames: each part carries its own group position and its sound frame's track position (a part kept for the next read used to carry the position of the read that split it, and kept frames were restamped); a sound member whose sample sequence offset is not 0 is not split; the frames being split are freed if an exception interrupts the split
 * The Dolby E delivery script refuses an argument that is not an option (for example an unquoted path with a space): it used to stop reading options there, so a later `-m 3-4 -b 20` was dropped and a file without marked tracks was written with exit code 0
+* The Dolby E delivery script refuses a track number with a leading zero in `-m` (`05`, `05-08`). It used to pass the range check and then mark no such track, silently, and the shell could read it as octal
  
 ## v1.7
 
