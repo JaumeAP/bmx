@@ -47,6 +47,18 @@ function(expect_count file pattern expected what)
     endif()
 endfunction()
 
+# Runs a command that must fail with an error message matching `expected`.
+function(expect_refused what expected)
+    execute_process(COMMAND ${ARGN}
+        OUTPUT_VARIABLE out
+        ERROR_VARIABLE err
+        RESULT_VARIABLE ret
+    )
+    if(ret EQUAL 0 OR NOT "${err}${out}" MATCHES "${expected}")
+        message(FATAL_ERROR "${what} was not refused with '${expected}' (${ret}): ${ARGN}\n${err}${out}")
+    endif()
+endfunction()
+
 # A number as lower case hexadecimal digits, zero padded to a width in digits.
 function(hex_value value digits out_var)
     math(EXPR hex "${value}" OUTPUT_FORMAT HEXADECIMAL)
@@ -380,6 +392,119 @@ elseif(AES3_TEST STREQUAL "raw2bmx_op1a_xavc_cbg")
     if(ret EQUAL 0 OR NOT err MATCHES "exceeds the CBG coded frame size")
         message(FATAL_ERROR "a frame larger than the CBG size was not refused (${ret}): ${err}")
     endif()
+
+elseif(AES3_TEST STREQUAL "refusals")
+    # The fork's raw2bmx and bmxtranswrap options refuse invalid values and clip types that cannot carry them.
+    set(invalid "Invalid value")
+    set(dolby_e urn:smpte:ul:060e2b34.04010101.04020202.03021c00)
+    run_command(${CREATE_TEST_ESSENCE} -t 8 -d 6 ${prefix}_avci)
+    run_command(${CREATE_TEST_ESSENCE} -t 14 -d 6 ${prefix}_mpeg2)
+    run_command(${RAW2BMX} --regtest -t op1a -f 25 -o ${prefix}_input.mxf
+        -q 24 --aes3-non-audio 20 --pcm ${prefix}_audio)
+
+    # --aes3-non-audio takes 16, 20 or 24, in OP-1A and RDD 9 clips only.
+    foreach(value 18 0 abc)
+        expect_refused("raw2bmx --aes3-non-audio ${value}" "${invalid} '${value}' for Option '--aes3-non-audio'"
+            ${RAW2BMX} --regtest -t op1a -f 25 -o ${prefix}_bad.mxf -q 24 --aes3-non-audio ${value} --pcm ${prefix}_audio)
+        expect_refused("bmxtranswrap --aes3-non-audio ${value}" "${invalid} '${value}' for Option '--aes3-non-audio'"
+            ${BMXTRANSWRAP} --regtest -t op1a --aes3-non-audio ${value} -o ${prefix}_bad.mxf ${prefix}_input.mxf)
+    endforeach()
+    set(no_aes3 "AES3 non-audio is only supported for OP-1A and RDD 9 clips")
+    expect_refused("raw2bmx -t as02 --aes3-non-audio" "${no_aes3}"
+        ${RAW2BMX} --regtest -t as02 -f 25 -o ${prefix}_as02 -q 24 --aes3-non-audio 20 --pcm ${prefix}_audio)
+    expect_refused("raw2bmx -t avid --aes3-non-audio" "${no_aes3}"
+        ${RAW2BMX} --regtest -t avid -f 25 -o ${prefix}_avid -q 24 --aes3-non-audio 20 --pcm ${prefix}_audio)
+    expect_refused("bmxtranswrap -t as02 --aes3-non-audio" "${no_aes3}"
+        ${BMXTRANSWRAP} --regtest -t as02 --aes3-non-audio 20 -o ${prefix}_as02t ${prefix}_input.mxf)
+
+    # --sound-coding takes a UL, in OP-1A clips only.
+    foreach(value not-a-label urn:smpte:ul:060e2b34)
+        expect_refused("raw2bmx --sound-coding ${value}" "${invalid} '${value}' for Option '--sound-coding'"
+            ${RAW2BMX} --regtest -t op1a -f 25 -o ${prefix}_bad.mxf -q 24 --sound-coding ${value} --pcm ${prefix}_audio)
+    endforeach()
+    expect_refused("raw2bmx -t as02 --sound-coding" "Sound essence coding is only supported for OP-1A clips"
+        ${RAW2BMX} --regtest -t as02 -f 25 -o ${prefix}_as02s -q 24 --sound-coding ${dolby_e} --pcm ${prefix}_audio)
+
+    # --xavc-intra-cbg takes a positive size, for an OP-1A clip with AVC High 10 or 4:2:2 Intra video.
+    foreach(value 0 -5 abc)
+        expect_refused("raw2bmx --xavc-intra-cbg ${value}" "${invalid} '${value}' for Option '--xavc-intra-cbg'"
+            ${RAW2BMX} --regtest -t op1a --xavc-intra-cbg ${value} -f 25 -o ${prefix}_bad.mxf
+                --avc_high_422_intra ${prefix}_avci)
+    endforeach()
+    set(cbg_needs "--xavc-intra-cbg requires an OP-1A clip and AVC High 10 or 4:2:2 Intra video")
+    file(REMOVE ${prefix}_mpeg2.mxf ${prefix}_novideo.mxf ${prefix}_avci100.mxf)
+    expect_refused("raw2bmx --xavc-intra-cbg with MPEG-2 video" "${cbg_needs}"
+        ${RAW2BMX} --regtest -t op1a --xavc-intra-cbg 600000 -f 25 -o ${prefix}_mpeg2.mxf
+            --mpeg2lg_422p_hl_1080i ${prefix}_mpeg2)
+    expect_refused("raw2bmx -t as02 --xavc-intra-cbg" "${cbg_needs}"
+        ${RAW2BMX} --regtest -t as02 --xavc-intra-cbg 600000 -f 25 -o ${prefix}_as02c
+            --avc_high_422_intra ${prefix}_avci)
+    expect_refused("raw2bmx --xavc-intra-cbg without video" "${cbg_needs}"
+        ${RAW2BMX} --regtest -t op1a --xavc-intra-cbg 600000 -f 25 -o ${prefix}_novideo.mxf -q 24 --pcm ${prefix}_audio)
+    expect_refused("raw2bmx --xavc-intra-cbg with AVC-Intra 100 video" "${cbg_needs}"
+        ${RAW2BMX} --regtest -t op1a --xavc-intra-cbg 600000 -f 25 -o ${prefix}_avci100.mxf
+            --avci100_1080i ${prefix}_avci)
+    # A refused CBG option writes no file.
+    foreach(name mpeg2.mxf novideo.mxf avci100.mxf)
+        if(EXISTS ${prefix}_${name})
+            message(FATAL_ERROR "a refused --xavc-intra-cbg left ${prefix}_${name}")
+        endif()
+    endforeach()
+
+elseif(AES3_TEST STREQUAL "delivery_refusals")
+    # The delivery script's own checks, run with -n so that only the script decides. Each case is the profile and its
+    # options, then the expected message.
+    set(script "${TEST_SOURCE_DIR}/../../meta/dolby_e_delivery/dolby_e_delivery.sh")
+    run_command(${CREATE_TEST_ESSENCE} -t 14 -d 6 ${prefix}_video)
+    set(pcm -q 24 --pcm ${prefix}_audio)
+    foreach(count 6 8 10)
+        set(inputs)
+        foreach(i RANGE 1 ${count})
+            list(APPEND inputs ${pcm})
+        endforeach()
+        run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}_${count}.wav ${inputs})
+    endforeach()
+    run_command(${CREATE_TEST_ESSENCE} -t 1 -d 6 ${prefix}_audio16)
+    run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}_16bit.wav -q 16 --pcm ${prefix}_audio16)
+    run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}_44k.wav -s 44100 ${pcm})
+    file(WRITE ${prefix}_text.wav "not a WAVE file\n")
+    file(WRITE ${prefix}_exists.mxf "")
+    set(v -v ${prefix}_video)
+    set(w8 -a ${prefix}_8.wav)
+    foreach(case
+            "hd;${v};${w8};-f;25;-g;1250304|-g applies only to the uhd, rtve-uhd and xavc-hd profiles"
+            "uhd;${v};${w8};-f;50;-g;0|-g takes a size in bytes"
+            "uhd;${v};${w8};-f;50;-g;12ab|-g takes a size in bytes"
+            "xavc-hd;${v};-a;${prefix}_10.wav;-f;25|xavc-hd needs -g SIZE"
+            "xavc-hd;${v};${w8};-f;25;-g;600000|xavc-hd takes 10 audio tracks"
+            "xavc-hd;${v};-a;${prefix}_10.wav;-f;30;-g;600000|xavc-hd runs at 25 or 50 fps"
+            "hd;${v};${w8};-f;50|RDD 9 HD422 1080 runs at"
+            "hd;${v};-a;${prefix}_6.wav;-f;25|RDD 9 takes 2, 4 or 8 audio tracks, not 6"
+            "hd;${v};${w8};-f;25;-m;3-4|-m needs -b 16, 20 or 24"
+            "hd;${v};${w8};-f;25;-b;20|-b applies only with -m"
+            "hd;${v};${w8};-f;25;-e;25|-e applies only with -m"
+            "hd;${v};${w8};-f;25;-m;3,3;-b;20|track 3 given twice"
+            "hd;${v};${w8};-f;25;-m;7-9;-b;20|tracks 7-9 are not in a 8-channel file"
+            "hd;${v};${w8};-f;25;-m;x-y;-b;20|-m takes track numbers and ranges"
+            "hd;${v};${w8};-f;abc|invalid frame rate: abc"
+            "hd;${v};${w8};-f;25;-m;3-4;-b;20;-e;abc|invalid data frame rate: abc"
+            "op1a-hd;${v};${w8};-f;48;-m;3-4;-b;20;-e;24|twice the data rate is defined for 50, 59.94 and 60 video only"
+            "op1a-hd;${v};${w8};-f;25;-m;3-4;-b;20;-e;12|the video must run at the same rate or twice it"
+            "hd;${v};-a;${prefix}_text.wav;-f;25|is not a WAVE file"
+            "hd;${v};-a;${prefix}_44k.wav;-f;25|must be 48 kHz; it is 44100 Hz"
+            "op1a-hd;${v};-a;${prefix}_16bit.wav;-f;25|op1a-hd needs a 24-bit WAVE"
+            "xavc-hd;${v};-a;${prefix}_16bit.wav;-f;25;-g;600000|xavc-hd needs a 24-bit WAVE"
+            "hd;${v};${w8};-f;25;-R;-a;${prefix}_16bit.wav|hd needs a 24-bit WAVE"
+            "hd;-v;${prefix}_missing;${w8};-f;25|no video file"
+            "hd;${v};-a;${prefix}_missing.wav;-f;25|no audio file")
+        string(REPLACE "|" ";" parts "${case}")
+        list(POP_BACK parts expected)
+        list(POP_FRONT parts profile)
+        expect_refused("${profile} ${parts}" "${expected}"
+            sh ${script} ${profile} -n -r ${RAW2BMX} -o ${prefix}_refused.mxf ${parts})
+    endforeach()
+    expect_refused("hd with an existing output" "output exists: ${prefix}_exists.mxf"
+        sh ${script} hd -n -r ${RAW2BMX} -o ${prefix}_exists.mxf ${v} ${w8} -f 25)
 
 elseif(AES3_TEST STREQUAL "raw2bmx_op1a_rdd32_50p")
     # At 50p the system item's timecode (User Date, CP tag 0x81, SMPTE ST 12 in ST 331 order) runs at 25 and the
