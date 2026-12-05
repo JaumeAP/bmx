@@ -45,6 +45,9 @@ Not checked: loudness (EBU R 128), the Dolby E metadata, the 2 s of black before
 the 10 s of black before textless material, the file name, the video bit rate, and what each PCM track holds. XAVC
 Long GOP 200 and ProRes, which RTVE also accepts for UHD, are not written.
 
+The MXF side of the RTVE HD and UHD masters (container, video, track count, marked tracks and the command line) is
+in [profiles](profiles/README.md). Their Dolby E side is kept in the Dolby E repository.
+
 ## ARD ZDF
 
 `ard-hdf` follows ARD_ZDF_HDF01a v1.1 (IRT, June 2015): RDD 9 with the IRT settings `raw2bmx --ard-zdf-hdf` applies,
