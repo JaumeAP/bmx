@@ -954,6 +954,27 @@ elseif(AES3_TEST STREQUAL "delivery_ed2")
         endif()
     endforeach()
 
+elseif(AES3_TEST STREQUAL "op1a_container_labels")
+    # The operational pattern label of an OP-1A file (SMPTE ST 378): byte 15 is 01 for a file with one track (uni-track)
+    # and 09 for more (multi-track), byte 16 is 00, and the label appears in the partition packs and the preface. An
+    # ST 379-2 constrained file (--st379-2) carries one Container Constraints Sub-Descriptor (SMPTE ST 379-2); a
+    # file without the option carries none.
+    set(op1a_uni "060e2b34040101[0-9a-f][0-9a-f]0d01020101010100")
+    set(op1a_multi "060e2b34040101[0-9a-f][0-9a-f]0d01020101010900")
+    set(constraints_key "060e2b34025301010d01010101016700")
+
+    run_command(${RAW2BMX} --regtest -t op1a -f 25 -o ${prefix}_1.mxf -q 24 --pcm ${prefix}_audio)
+    expect_count(${prefix}_1.mxf "${op1a_uni}" 5 "OP-1A uni-track labels of a one-track file")
+    expect_count(${prefix}_1.mxf "${op1a_multi}" 0 "OP-1A multi-track labels of a one-track file")
+
+    run_command(${RAW2BMX} --regtest -t op1a -f 25 -o ${prefix}_2.mxf -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio)
+    expect_count(${prefix}_2.mxf "${op1a_multi}" 5 "OP-1A multi-track labels of a two-track file")
+    expect_count(${prefix}_2.mxf "${op1a_uni}" 0 "OP-1A uni-track labels of a two-track file")
+    expect_count(${prefix}_2.mxf "${constraints_key}" 0 "Container Constraints Sub-Descriptors without --st379-2")
+
+    run_command(${RAW2BMX} --regtest -t op1a --st379-2 -f 25 -o ${prefix}_3.mxf -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio)
+    expect_count(${prefix}_3.mxf "${constraints_key}" 1 "Container Constraints Sub-Descriptors with --st379-2")
+
 elseif(AES3_TEST STREQUAL "raw2bmx_opatom_timecode")
     # The timecode tracks of an OP-Atom file run at the timecode frame rate, not at the sound sample rate the clip
     # wrapped sound track has: the track edit rate is the frame rate, the timecode component's duration is the sound
