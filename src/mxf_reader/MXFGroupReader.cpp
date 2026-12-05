@@ -949,10 +949,12 @@ void MXFGroupReader::SplitMemberFrames(size_t index, int64_t group_position, con
                     split_frame = frame->Clone();
                     split_frame->SetSize(0);
                     if (samples > 0) {
-                        split_frame->Grow(samples * block_align);
-                        memcpy(split_frame->GetBytesAvailable(), frame->GetBytes() + offset * block_align,
-                               samples * block_align);
-                        split_frame->IncrementSize(samples * block_align);
+                        // Widen before multiplying: the product of two uint32_t would wrap in 32 bits
+                        size_t split_size   = (size_t)samples * block_align;
+                        size_t split_offset = (size_t)offset * block_align;
+                        split_frame->Grow(split_size);
+                        memcpy(split_frame->GetBytesAvailable(), frame->GetBytes() + split_offset, split_size);
+                        split_frame->IncrementSize(split_size);
                     }
                     split_frame->num_samples         = samples;
                     split_frame->request_num_samples = wanted;
