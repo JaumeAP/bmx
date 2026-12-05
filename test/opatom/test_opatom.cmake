@@ -35,14 +35,15 @@ function(expect_count file pattern expected what)
     endif()
 endfunction()
 
-function(expect_refused what)
+# Runs a command that must fail with an error message matching `expected`.
+function(expect_refused what expected)
     execute_process(COMMAND ${ARGN}
-        OUTPUT_QUIET
+        OUTPUT_VARIABLE out
         ERROR_VARIABLE err
         RESULT_VARIABLE ret
     )
-    if(ret EQUAL 0)
-        message(FATAL_ERROR "${what} was not refused: ${ARGN}")
+    if(ret EQUAL 0 OR NOT "${err}${out}" MATCHES "${expected}")
+        message(FATAL_ERROR "${what} was not refused with '${expected}' (${ret}): ${ARGN}\n${err}${out}")
     endif()
 endfunction()
 
@@ -127,15 +128,26 @@ elseif(OPATOM_TEST STREQUAL "aes3_non_audio")
     expect_count(${prefix}.mxf "3d060010060e2b34040101010402020203021c00" 1 "Sound Essence Coding")
 
 elseif(OPATOM_TEST STREQUAL "refusals")
-    expect_refused("an rdd9 clip type"
+    set(needs_op1a "The --opatom option requires the op1a clip type")
+    set(own_partitions "The --opatom option sets its own partitions")
+    # The clip wrapping that --opatom implies takes a single sound track.
+    set(single_track "OP-1A clip wrapping only supported for a single sound track")
+    expect_refused("an rdd9 clip type" "${needs_op1a}"
         ${RAW2BMX} --regtest -t rdd9 --opatom -f 25 -o ${prefix}_rdd9.mxf -q 24 --pcm ${prefix}_audio)
-    expect_refused("--body-part"
-        ${RAW2BMX} --regtest -t op1a --opatom --body-part -f 25 -o ${prefix}_body.mxf -q 24 --pcm ${prefix}_audio)
-    expect_refused("--part"
+    expect_refused("an as11op1a clip type" "${needs_op1a}"
+        ${RAW2BMX} --regtest -t as11op1a --opatom -f 25 -o ${prefix}_as11.mxf -q 24 --pcm ${prefix}_audio)
+    foreach(option --body-part --min-part --index-follows --system-item --ard-zdf-xdf)
+        expect_refused("${option}" "${own_partitions}"
+            ${RAW2BMX} --regtest -t op1a --opatom ${option} -f 25 -o ${prefix}_option.mxf -q 24 --pcm ${prefix}_audio)
+    endforeach()
+    expect_refused("--part" "OP-Atom does not support a partition interval"
         ${RAW2BMX} --regtest -t op1a --opatom --part 10 -f 25 -o ${prefix}_part.mxf -q 24 --pcm ${prefix}_audio)
-    expect_refused("two sound tracks"
+    expect_refused("two sound tracks" "${single_track}"
         ${RAW2BMX} --regtest -t op1a --opatom --track-map mono -f 25 -o ${prefix}_two.mxf
             -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio)
+    run_command(${CREATE_TEST_ESSENCE} -t 8 -d 6 ${prefix}_video)
+    expect_refused("a picture track" "${single_track}"
+        ${RAW2BMX} --regtest -t op1a --opatom -f 25 -o ${prefix}_picture.mxf --avci100_1080i ${prefix}_video)
 
 else()
     message(FATAL_ERROR "unknown test ${OPATOM_TEST}")

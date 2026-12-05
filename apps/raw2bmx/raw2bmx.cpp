@@ -4278,6 +4278,41 @@ int main(int argc, const char** argv)
                         "--body-part, --part, --index-follows, --system-item or an ARD ZDF profile\n");
         return 1;
     }
+    if (xavc_intra_cbg_size > 0) {
+        // Checked before any file is written; the AVC profile (High 10 or 4:2:2 Intra) is checked again when the
+        // track is created, once the input's essence type is final.
+        bool have_avc_picture = false;
+        bool have_other_picture = false;
+        size_t k;
+        for (k = 0; k < inputs.size(); k++) {
+            if (convert_essence_type_to_data_def(inputs[k].essence_type) != MXF_PICTURE_DDEF)
+                continue;
+            switch (inputs[k].essence_type)
+            {
+                case AVC_BASELINE:
+                case AVC_CONSTRAINED_BASELINE:
+                case AVC_MAIN:
+                case AVC_EXTENDED:
+                case AVC_HIGH:
+                case AVC_HIGH_10:
+                case AVC_HIGH_422:
+                case AVC_HIGH_444:
+                case AVC_HIGH_10_INTRA:
+                case AVC_HIGH_422_INTRA:
+                case AVC_HIGH_444_INTRA:
+                case AVC_CAVLC_444_INTRA:
+                    have_avc_picture = true;
+                    break;
+                default:
+                    have_other_picture = true;
+                    break;
+            }
+        }
+        if (clip_type != CW_OP1A_CLIP_TYPE || !have_avc_picture || have_other_picture) {
+            fprintf(stderr, "--xavc-intra-cbg requires an OP-1A clip and AVC High 10 or 4:2:2 Intra video\n");
+            return 1;
+        }
+    }
     if (op1a_clip_wrap && (clip_type != CW_OP1A_CLIP_TYPE || clip_sub_type == AS11_CLIP_SUB_TYPE)) {
         fprintf(stderr, "Ignoring unsupported --clip-wrap option\n");
         op1a_clip_wrap = false;
