@@ -961,7 +961,8 @@ elseif(AES3_TEST STREQUAL "delivery_hd")
     # tracks and, for the marked ones, the AES3 non-audio channel status.
     set(script "${TEST_SOURCE_DIR}/../../meta/dolby_e_delivery/dolby_e_delivery.sh")
     status_pattern(20 status20)
-    run_command(${CREATE_TEST_ESSENCE} -t 14 -d 24 ${prefix}_video)
+    # Type 63 sets the frame rate and marker bits of the MPEG-2 headers, which type 14 leaves at 0, so ffprobe can decode it.
+    run_command(${CREATE_TEST_ESSENCE} -t 63 -d 24 ${prefix}_video)
     set(pcm -q 24 --pcm ${prefix}_audio)
     foreach(count 2 8 12)
         set(inputs)
@@ -1008,18 +1009,42 @@ elseif(AES3_TEST STREQUAL "delivery_hd")
     set(bt709_transfer "060e2b34040101[0-9a-f][0-9a-f]0401010101020000")
     set(bt709_coding "060e2b34040101[0-9a-f][0-9a-f]0401010102020000")
 
+    # Two more readers. MediaInfo must parse the file with no error or warning line. ffprobe (FFmpeg) must read it with
+    # no error line; it is looked up in PATH and in ~/Applications/FFmpeg, and each check is skipped when its tool is missing.
+    find_program(MEDIAINFO mediainfo)
+    find_program(FFPROBE ffprobe HINTS $ENV{HOME}/Applications/FFmpeg)
+
+    function(expect_read_ok file)
+        if(MEDIAINFO)
+            execute_process(COMMAND ${MEDIAINFO} --Full ${file}
+                OUTPUT_VARIABLE mi_out ERROR_VARIABLE mi_err RESULT_VARIABLE ret)
+            if(NOT ret EQUAL 0 OR mi_err OR mi_out MATCHES "Error|Warning")
+                message(FATAL_ERROR "${file}: MediaInfo reports an error (${ret}): ${mi_err}${mi_out}")
+            endif()
+        endif()
+        if(FFPROBE)
+            execute_process(COMMAND ${FFPROBE} -v error -show_entries stream=codec_type -of compact ${file}
+                OUTPUT_QUIET ERROR_VARIABLE ff_err RESULT_VARIABLE ret)
+            if(NOT ret EQUAL 0 OR NOT ff_err STREQUAL "")
+                message(FATAL_ERROR "${file}: ffprobe reports an error (${ret}): ${ff_err}")
+            endif()
+        endif()
+    endfunction()
+
     file(REMOVE ${prefix}_hd2.mxf ${prefix}_hd8.mxf ${prefix}_op1a_hd12.mxf ${prefix}_hd8_tc.mxf)
     run_command(sh ${script} hd -r ${RAW2BMX} -o ${prefix}_hd2.mxf -v ${prefix}_video -a ${prefix}_2.wav -f 25 -R)
     expect_tracks(${prefix}_hd2.mxf 2)
     expect_count(${prefix}_hd2.mxf "${status20}" 0 "hd with no marked track")
     expect_colour(${prefix}_hd2.mxf 1 1 1 "hd -R BT.709 colour")
     expect_timecode(${prefix}_hd2.mxf "00:00:00:00")
+    expect_read_ok(${prefix}_hd2.mxf)
 
     run_command(sh ${script} hd -r ${RAW2BMX} -o ${prefix}_hd8.mxf -v ${prefix}_video -a ${prefix}_8.wav -f 25 -m 3-8 -b 20 -e 25)
     expect_tracks(${prefix}_hd8.mxf 8)
     expect_count(${prefix}_hd8.mxf "${status20}" 6 "hd Dolby E channel status on tracks 3-8")
     expect_colour(${prefix}_hd8.mxf 0 1 1 "hd without -R")
     expect_timecode(${prefix}_hd8.mxf "00:00:00:00")
+    expect_read_ok(${prefix}_hd8.mxf)
 
     # A start timecode other than zero is written when the profile allows it (not with -R, which takes 00:00:00:00).
     run_command(sh ${script} hd -r ${RAW2BMX} -o ${prefix}_hd8_tc.mxf -v ${prefix}_video -a ${prefix}_8.wav -f 25 -m 3-8 -b 20 -e 25
@@ -1032,6 +1057,7 @@ elseif(AES3_TEST STREQUAL "delivery_hd")
     expect_count(${prefix}_op1a_hd12.mxf "${status20}" 8 "op1a-hd Dolby E channel status on tracks 3-10")
     expect_colour(${prefix}_op1a_hd12.mxf 1 1 1 "op1a-hd -R BT.709 colour")
     expect_timecode(${prefix}_op1a_hd12.mxf "00:00:00:00")
+    expect_read_ok(${prefix}_op1a_hd12.mxf)
 
 elseif(AES3_TEST STREQUAL "op1a_container_labels")
     # The operational pattern label of an OP-1A file (SMPTE ST 378): byte 15 is 01 for a file with one track (uni-track)
