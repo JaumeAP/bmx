@@ -49,6 +49,7 @@
 * bmxtranswrap does not carry an input's AES3 non-audio mark into an AS-11 file (a warning says so; `--aes3-non-audio` still sets it), and refuses an output sound track that merges inputs with different marks unless `--aes3-non-audio` is given; before, the first input's mark labelled every merged channel
 * `OP1AFile` refuses OP-Atom with an incompatible flavour before allocating anything, so the refusal no longer leaks the index table, the content package manager and the file
 * The group reader's split sound frames: each part carries its own group position and its sound frame's track position (a part kept for the next read used to carry the position of the read that split it, and kept frames were restamped); a sound member whose sample sequence offset is not 0 is not split; the frames being split are freed if an exception interrupts the split
+* The Dolby E delivery script refuses an argument that is not an option (for example an unquoted path with a space): it used to stop reading options there, so a later `-m 3-4 -b 20` was dropped and a file without marked tracks was written with exit code 0
  
 ## v1.7
 

@@ -185,6 +185,9 @@ while getopts o:v:a:f:m:b:e:s:g:t:c:r:A:U:S:nhR option; do
         *) usage ;;
     esac
 done
+# getopts stops at the first argument that is not an option: whatever follows would be dropped without a message.
+shift $((OPTIND - 1))
+[ $# -eq 0 ] || fail "unexpected argument: $1 (options after it were not read; quote values that contain spaces)"
 if [ "${profile}" = ed2 ]; then
     [ -n "${output}" ] && [ -n "${audio}" ] || usage
     [ -z "${video}${rate}${tracks}${dataRate}${soundCoding}${cbgSize}${timecode}${as11Core}${ukDpp}${segments}" ] &&
