@@ -265,10 +265,11 @@ if [ "${profile}" != ed2 ]; then
     videoNumerator=${videoRational% *}
     videoDenominator=${videoRational#* }
     rate="${videoNumerator}/${videoDenominator}"
-    # RDD 9 Annex C: HD422 1920x1080 at 23.98p, 25p, 29.97p, 50i or 59.94i.
+    # RDD 9 Annex C lists HD422 1920x1080 at 23.98p, 25p, 29.97p, 50i and 59.94i, but the profile writes the 1080i
+    # picture type, which raw2bmx takes at 25 and 30000/1001 only (a 23.98p file would need the 1080p type).
     if [ "${profile}" = hd ]; then
-        case ${rate} in 24000/1001 | 25/1 | 30000/1001) ;;
-            *) fail "RDD 9 HD422 1080 runs at 24000/1001, 25 or 30000/1001 (23.98p, 25p/50i, 29.97p/59.94i), not ${rate}" ;;
+        case ${rate} in 25/1 | 30000/1001) ;;
+            *) fail "RDD 9 HD422 1080i runs at 25 or 30000/1001 (25p/50i, 29.97p/59.94i) in this profile, not ${rate}" ;;
         esac
     fi
     # ARD_ZDF_HDF01a/b: 1080i/25. ARD_ZDF_XDF01: 1080p50.
