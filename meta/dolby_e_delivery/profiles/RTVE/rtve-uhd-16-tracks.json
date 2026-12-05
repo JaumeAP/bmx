@@ -1,0 +1,53 @@
+{
+  "name": "RTVE UHD HDR emission master, 16 tracks",
+  "source": "Especificaciones técnicas de materiales a entregar a RTVE (07-07-2026), section 2 (pages 5-7)",
+  "wrapper": {
+    "profile": "rtve-uhd",
+    "clipType": "op1a",
+    "video": "XAVC Intra 300 (AVC High 4:2:2 Intra) or XAVC Long GOP 200, 3840x2160, 50 frames, HLG, ITU-R BT.2100",
+    "frameRate": "50",
+    "startTimecode": "00:00:00:00",
+    "notes": [
+      "Sixteen audio tracks even when some are empty.",
+      "XAVC Long GOP 200 is not an input the fork's uhd profile takes (it wraps AVC High 4:2:2 Intra).",
+      "A UHD master always comes with an HD copy (rtve-hd-8-tracks.json)."
+    ]
+  },
+  "dolbyE": {
+    "bits": 20,
+    "frameRate": "25",
+    "ratio": "2:1",
+    "notes": [
+      "The spec asks for the video's frame rate; Dolby E has no rate above 30 (SMPTE RDD 33 Table 2, RDD 19 section 3), so the carrier runs at 25 inside the 50p file, each Dolby E frame on two whole pictures, as RDD 33 Table 4 maps 1080/50/p to 25. Not confirmed with RTVE.",
+      "Dolby E at 25 in a 50p file elsewhere: Canal+ asks for it in UHD (PAD v7.1 section 4.4: header 730 microseconds after the beginning of odd frames only) and SVT uses it live; ARD/ZDF/ORF exclude Dolby E with 50p (Technische Produktionsrichtlinien, November 2025) and EBU R 154 lists PCM or S-ADM only.",
+      "Word length by broadcaster: 20 bits for RTVE, Canal+, CST RT-040 and SVT; ARD/ZDF/ORF ask for 16 bits (at most 6 channels) and take 20 only by agreement."
+    ]
+  },
+  "frameRatePairs": {
+    "notes": "Video rate and the Dolby E rate that keeps each Dolby E frame on one or two whole pictures. RTVE's spec uses 50p only; the other rows are for productions at another rate. 48p and 47.952p are not listed: no Dolby or SMPTE document allows Dolby E with them (RDD 33 Tables 2 and 4, RDD 19 cover 50, 59.94 and 60 only).",
+    "pairs": [
+      {"video": "50", "dolbyE": "25", "ratio": "2:1", "standards": "SMPTE RDD 33 Table 4 (1080/50/p -> 25); RDD 19 sections 3 and 9"},
+      {"video": "60000/1001", "dolbyE": "30000/1001", "ratio": "2:1", "standards": "SMPTE RDD 33 Table 4; RDD 19 sections 3 and 9"},
+      {"video": "60", "dolbyE": "30", "ratio": "2:1", "standards": "SMPTE RDD 33 Table 4; RDD 19 sections 3 and 9"},
+      {"video": "24000/1001", "dolbyE": "24000/1001", "ratio": "1:1", "standards": "SMPTE RDD 33 Table 2"},
+      {"video": "24", "dolbyE": "24", "ratio": "1:1", "standards": "SMPTE RDD 33 Table 2"},
+      {"video": "25", "dolbyE": "25", "ratio": "1:1", "standards": "SMPTE RDD 33 Tables 2 and 4"},
+      {"video": "30000/1001", "dolbyE": "30000/1001", "ratio": "1:1", "standards": "SMPTE RDD 33 Tables 2 and 4"},
+      {"video": "30", "dolbyE": "30", "ratio": "1:1", "standards": "SMPTE RDD 33 Table 2"}
+    ]
+  },
+  "tracks": [
+    {"tracks": [1, 2], "aes": 1, "kind": "pcm", "content": "Castilian L/R"},
+    {"tracks": [3, 4], "aes": 2, "kind": "dolby-e", "program": "5.1+2", "content": "Original",
+     "metadataProfile": "rtve-5.1-2.json"},
+    {"tracks": [5, 6, 7, 8, 9, 10, 11, 12, 13, 14], "aes": [3, 4, 5, 6, 7], "kind": "pcm",
+     "content": "Castilian Atmos 5.1.4: L R C LFE Ls Rs Tfl Tfr Tbl Tbr"},
+    {"tracks": [15, 16], "aes": 8, "kind": "pcm", "content": "Audio description L/R"}
+  ],
+  "commands": {
+    "encode": "dolbye_encode -o audio16.wav -f pcm --tracks 16 --frame-rate 25 --timecode 00:00:00:00 --loudness normalize --loudness-pcm on --aes1 CAST.wav:pcm --aes2 ORIG51.wav,ORIG20.wav:5.1+2 --aes3 ATMOS_L_R.wav:pcm --aes4 ATMOS_C_LFE.wav:pcm --aes5 ATMOS_LS_RS.wav:pcm --aes6 ATMOS_TFL_TFR.wav:pcm --aes7 ATMOS_TBL_TBR.wav:pcm --aes8 AD.wav:pcm",
+    "wrap": "../bmx-broadcast-delivery/meta/dolby_e_delivery/dolby_e_delivery.sh rtve-uhd -o OUT.mxf -v VIDEO.h264 -a audio16.wav -f 50 -t 00:00:00:00 -m 3-4 -b 20 -e 25",
+    "check": "dolbye_decode --input OUT.mxf --input-pair 2 --alignment --video-rate 50   (exit status 0 when every burst starts within the window of SMPTE RDD 33 Table 4, in the first picture of its pair, and the picture count is even)",
+    "marks": "3-4"
+  }
+}
