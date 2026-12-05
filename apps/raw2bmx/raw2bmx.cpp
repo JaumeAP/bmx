@@ -4245,6 +4245,15 @@ int main(int argc, const char** argv)
         }
     }
 
+    // A clip-wrapped essence element gets its length after the essence is written, which needs a seek back; a single
+    // pass write goes through the MD5 checksum file, which refuses seeks. OP-Atom is always clip-wrapped.
+    if (clip_type == CW_OP1A_CLIP_TYPE && op1a_clip_wrap && (single_pass || file_md5)) {
+        usage_ref(argv[0]);
+        fprintf(stderr, "%s cannot be written in a single pass (--single-pass, --file-md5)\n",
+                op1a_op_atom ? "--opatom" : "--clip-wrap");
+        return 1;
+    }
+
     if (clip_type == CW_AS02_CLIP_TYPE || clip_type == CW_AVID_CLIP_TYPE) {
         if (uses_filename_pattern_variables(output_name)) {
             usage_ref(argv[0]);

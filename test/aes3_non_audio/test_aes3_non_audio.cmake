@@ -357,6 +357,37 @@ elseif(AES3_TEST STREQUAL "group_split")
         endif()
     endforeach()
 
+    # Each part carries its own group position: at 59.94 an odd start drops the first 801 samples, and the 23 pictures
+    # carry the next 18418 (19219 - 801) samples of the input in the 801, 800, 801, 801, 801 order of the sequence.
+    set(name ${prefix}_60000_1001_30000_1001)
+    run_command(${BMXTRANSWRAP} --regtest -t op1a --group --start 1 -o ${name}_odd.mxf
+        ${name}_video.mxf ${name}_sound.mxf)
+    run_command(${MXF2RAW} --ess-out ${name}_odd ${name}_odd.mxf)
+    file(READ ${name}_odd_a0.raw odd_bytes HEX)
+    file(READ ${name}_in_a0.raw in_bytes HEX)
+    string(LENGTH "${odd_bytes}" length)
+    math(EXPR odd_offset "801 * 3 * 2")
+    math(EXPR odd_length "18418 * 3 * 2")
+    string(SUBSTRING "${in_bytes}" ${odd_offset} ${odd_length} in_part)
+    if(NOT length EQUAL odd_length OR NOT odd_bytes STREQUAL in_part)
+        message(FATAL_ERROR "the 59.94 group started at 1 does not hold samples 801 to 19218 of the input "
+                            "(${length} hex digits, ${odd_length} expected)")
+    endif()
+
+    # A sound member whose sequence offset is not 0 is not split: the group stays at the sound rate, 29.97, and the
+    # 59.94 picture track is left out with a warning.
+    run_command(${RAW2BMX} --regtest -t op1a -f 30000/1001 --seq-off 1 -o ${name}_offset_sound.mxf
+        -q 24 --pcm ${prefix}_audio)
+    execute_process(COMMAND ${BMXTRANSWRAP} --regtest -t op1a --group -o ${name}_offset.mxf
+            ${name}_video.mxf ${name}_offset_sound.mxf
+        OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE ret)
+    execute_process(COMMAND ${MXF2RAW} -i ${name}_offset.mxf OUTPUT_VARIABLE info RESULT_VARIABLE info_ret)
+    if(NOT ret EQUAL 0 OR NOT "${out}${err}" MATCHES "Ignoring track 0 \\(essence type 'VC3 1080p 1253'\\)"
+       OR NOT info_ret EQUAL 0 OR NOT info MATCHES "edit_rate *: 30000/1001\n" OR info MATCHES "VC3")
+        message(FATAL_ERROR "a sound member with sequence offset 1 was split or the pictures were kept (${ret}):\n"
+                            "${out}${err}\n${info}")
+    endif()
+
 elseif(AES3_TEST STREQUAL "sound_coding")
     # --sound-coding writes Sound Essence Coding (local tag 3D06, 16 bytes) in OP-1A only: RDD 9 has no such property
     # (RDD 9 section 7), and bmxtranswrap does not copy it.
@@ -503,6 +534,24 @@ elseif(AES3_TEST STREQUAL "raw2bmx_op1a_xavc_cbg")
         "Index Start Position and Index Duration 0")
     expect_count(${prefix}.mxf "3f080001003f0e000100" 1 "Slice Count 0 and PosTableCount 0")
     expect_count(${prefix}.mxf "3f0a0008${zero64}" 1 "empty Index Entry Array")
+    # The test frames carry no HRD parameters: AVC Maximum Bitrate is the CBG size x the rounded frame rate x 8
+    # (RDD 32 Table D.4 note), 120000000 at 25, 144000000 at 29.97 (30) and 240000000 at 50. Its local tag is dynamic:
+    # it is read from the primer pack. Without CBG the property is not written.
+    set(max_bitrate_ul "060e2b340101010e04010606010b0000")
+    foreach(case "25;07270e00" "30000/1001;08954400" "50;0e4e1c00")
+        list(GET case 0 rate)
+        list(GET case 1 bitrate_hex)
+        string(REPLACE "/" "_" name "${prefix}_rate_${rate}")
+        run_command(${RAW2BMX} --regtest -t op1a --xavc-intra-cbg 600000 -f ${rate} -o ${name}.mxf
+            --avc_high_422_intra ${prefix}_video)
+        file(READ ${name}.mxf hex HEX)
+        if(NOT hex MATCHES "([0-9a-f][0-9a-f][0-9a-f][0-9a-f])${max_bitrate_ul}")
+            message(FATAL_ERROR "${name}.mxf: no AVC Maximum Bitrate in the primer pack")
+        endif()
+        expect_count(${name}.mxf "${CMAKE_MATCH_1}0004${bitrate_hex}" 1 "AVC Maximum Bitrate at ${rate}")
+    endforeach()
+    run_command(${RAW2BMX} --regtest -t op1a -f 25 -o ${prefix}_no_cbg.mxf --avc_high_422_intra ${prefix}_video)
+    expect_count(${prefix}_no_cbg.mxf "${max_bitrate_ul}" 0 "AVC Maximum Bitrate without CBG")
     # A frame larger than the CBG size is refused
     execute_process(COMMAND ${RAW2BMX} --regtest -t op1a --xavc-intra-cbg 500000 -f 25 -o ${prefix}_small.mxf
             --avc_high_422_intra ${prefix}_video
@@ -550,6 +599,19 @@ elseif(AES3_TEST STREQUAL "refusals")
     if(EXISTS ${prefix}_picture.mxf)
         message(FATAL_ERROR "a refused --aes3-non-audio left ${prefix}_picture.mxf")
     endif()
+
+    # A clip-wrapped element gets its length after the essence, which needs a seek back that a single pass write
+    # cannot make: OP-Atom (always clip-wrapped) and --clip-wrap are refused with --single-pass and --file-md5.
+    foreach(case "--opatom;--single-pass" "--opatom;--file-md5" "--clip-wrap;--single-pass")
+        list(GET case 0 wrap)
+        list(GET case 1 pass)
+        file(REMOVE ${prefix}_single.mxf)
+        expect_refused("raw2bmx ${wrap} ${pass}" "${wrap} cannot be written in a single pass"
+            ${RAW2BMX} --regtest -t op1a ${wrap} ${pass} -f 25 -o ${prefix}_single.mxf -q 24 --pcm ${prefix}_audio)
+        if(EXISTS ${prefix}_single.mxf)
+            message(FATAL_ERROR "a refused ${wrap} ${pass} left ${prefix}_single.mxf")
+        endif()
+    endforeach()
 
     # --sound-coding takes a UL, in OP-1A clips only.
     foreach(value not-a-label urn:smpte:ul:060e2b34)
@@ -1409,6 +1471,40 @@ elseif(AES3_TEST STREQUAL "raw2bmx_opatom_timecode")
     run_command(${RAW2BMX} --regtest -t op1a --opatom --no-tc-track -f 25 -o ${prefix}_none.mxf --wave ${prefix}.wav)
     expect_count(${prefix}_none.mxf "060e2b34025301010d01010101011400" 0 "timecode components")
     expect_count(${prefix}_none.mxf "4b010008" 2 "tracks with an edit rate")
+
+elseif(AES3_TEST STREQUAL "raw2bmx_shortest_input")
+    # The file runs for the shortest input, or for --dur: a longer input is cut at the end of the shorter one, sample
+    # for sample (1920 samples of 3 bytes per 25 Hz frame).
+    run_command(${CREATE_TEST_ESSENCE} -t 8 -d 24 ${prefix}_video)
+    run_command(${CREATE_TEST_ESSENCE} -t 42 -d 48 ${prefix}_long_audio)
+    run_command(${CREATE_TEST_ESSENCE} -t 42 -d 12 ${prefix}_short_audio)
+    foreach(case "long;;24" "short;;12" "long;--dur;10")
+        list(GET case 0 audio)
+        list(GET case 1 dur_option)
+        list(GET case 2 frames)
+        set(dur_args)
+        if(dur_option)
+            set(dur_args ${dur_option} ${frames})
+        endif()
+        set(name ${prefix}_${audio}_${frames})
+        run_command(${RAW2BMX} --regtest -t op1a -f 25 ${dur_args} -o ${name}.mxf
+            --avci100_1080p ${prefix}_video -q 24 --pcm ${prefix}_${audio}_audio)
+        execute_process(COMMAND ${MXF2RAW} -i ${name}.mxf OUTPUT_VARIABLE info RESULT_VARIABLE ret)
+        string(REGEX MATCHALL "count='[0-9]+'" counts "${info}")
+        list(REMOVE_DUPLICATES counts)
+        if(NOT ret EQUAL 0 OR NOT counts STREQUAL "count='${frames}'")
+            message(FATAL_ERROR "${audio} audio ${dur_args}: durations ${counts}, ${frames} frames expected (${ret})")
+        endif()
+        run_command(${MXF2RAW} --ess-out ${name} ${name}.mxf)
+        file(READ ${name}_a0.raw out_bytes HEX)
+        file(READ ${prefix}_${audio}_audio in_bytes HEX)
+        string(LENGTH "${out_bytes}" out_length)
+        math(EXPR expected_length "${frames} * 1920 * 3 * 2")
+        string(SUBSTRING "${in_bytes}" 0 ${expected_length} in_prefix)
+        if(NOT out_length EQUAL expected_length OR NOT out_bytes STREQUAL in_prefix)
+            message(FATAL_ERROR "${audio} audio ${dur_args}: the sound is not the first ${frames} frames of the input")
+        endif()
+    endforeach()
 
 else()
     message(FATAL_ERROR "unknown test ${AES3_TEST}")
