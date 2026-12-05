@@ -11,7 +11,7 @@ calls it.
 | `hd` | `rdd9` (XDCAM HD422 in MXF OP1a) | `--mpeg2lg_422p_hl_1080i` | 2, 4 or 8 (RDD 9) | with `-R` only: BT.709 |
 | `op1a-hd` | `op1a` (XDCAM HD422 in MXF OP1a, not RDD 9) | `--mpeg2lg_422p_hl_1080i` | as many as the WAVE has (BSkyB: 12) | with `-R` only: BT.709 |
 | `uhd` | `op1a --aes-3 --kag-size-512 --system-item` (SMPTE RDD 32 structure) | `--avc_high_422_intra` (the XAVC Intra class) | as many as the WAVE has | with `-R` only: BT.2020, HLG |
-| `xavc-hd` | `op1a` (XAVC HD Intra, class 100 CBG, 1920x1080) | `--avc_high_422_intra` with `-g SIZE` (required) | as many as the WAVE has (TV 2 Denmark: 10) | always: BT.709 |
+| `xavc-hd` | `op1a` (XAVC HD Intra, class 100 CBG, 1920x1080) | `--avc_high_422_intra` with `-g SIZE` (required) | exactly 10 (TV 2 Denmark 5.2), 25 or 50 fps | always: BT.709 |
 | `ard-hdf` | `rdd9 --ard-zdf-hdf` (ARD_ZDF_HDF01a/b v1.1), 25 fps | `--mpeg2lg_422p_hl_1080i` | 8 (HDF01a) or 16 (HDF01b); marked tracks are Dolby E | always: BT.709 |
 | `ard-xdf` | `op1a --ard-zdf-xdf` (ARD_ZDF_XDF01), 50 fps | `--avc_high_422` (XAVC Long GOP 1080p50) | 16 PCM | none |
 | `as11-dpp` | `as11op1a` (AMWA AS-11 UK DPP HD), 25 fps | `--avci100_1080i` (AVC-Intra Class 100, 1080i/25) | 4 or 16 PCM | none |
@@ -124,7 +124,8 @@ word length written in their channel status (16, 20 or 24; required with `-m`), 
 must equal the video rate, or be half of it with 50, 59.94 or 60 video only (25 in 25 or 50p, 29.97 in 29.97 or
 59.94p, 30 in 30 or 60p, 24 in 24p, 23.976 in 23.976p; 48p and 47.952p are refused; see the table in the docs; with
 `audio` it must equal the edit rate; never above 30, which Dolby E does not have), `-s` (`audio` only, with `-m`) the marked tracks' Sound Essence Coding
-(`raw2bmx --sound-coding`, SMPTE ST 382 7.2.1; RDD 9 and RDD 32 files carry none, and the video profiles refuse it),
+(`raw2bmx --sound-coding`, SMPTE ST 382 7.2.1; RDD 9 and RDD 32 files carry none, except `ard-hdf`, which writes the
+Dolby E label on its marked tracks by itself; the video profiles refuse `-s`),
 `-g` (`uhd`, `rtve-uhd` and `xavc-hd`; required for `xavc-hd`) XAVC Intra CBG with the given coded frame size in bytes
 (`raw2bmx --xavc-intra-cbg`; SMPTE RDD 32 Tables C.2 and C.3 for `uhd`, e.g. `1250304` for 4K Class 300, `1999872` for
 4K Class 480; the `xavc-hd` size is not in this repository; without it the index is VBE, as for Intra VBR), `-t` the start timecode

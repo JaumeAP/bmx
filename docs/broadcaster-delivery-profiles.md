@@ -68,7 +68,6 @@ test generator `create_test_essence`. The test input is not broadcaster material
 3. The SMPTE 436 ancillary track (BSkyB). `raw2bmx --anc` needs raw ST 436 data; the script does not take it.
 4. The package timecode tracks (CBC, TV 2 Denmark). The start timecode is set with `-t`; the timecode tracks were not
    confirmed in the file.
-5. AS-11 UK DPP (Channel 4). A separate wrapper.
 
 ## Corrections to earlier notes
 
