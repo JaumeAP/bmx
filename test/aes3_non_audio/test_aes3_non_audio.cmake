@@ -507,7 +507,6 @@ elseif(AES3_TEST STREQUAL "delivery_refusals")
             "hd;${v};${w8};-f;25;-g;1250304|-g applies only to the uhd, rtve-uhd and xavc-hd profiles"
             "uhd;${v};${w8};-f;50;-g;0|-g takes a size in bytes"
             "uhd;${v};${w8};-f;50;-g;12ab|-g takes a size in bytes"
-            "xavc-hd;${v};-a;${prefix}_10.wav;-f;25|xavc-hd needs -g SIZE"
             "xavc-hd;${v};${w8};-f;25;-g;600000|xavc-hd takes 10 audio tracks"
             "xavc-hd;${v};-a;${prefix}_10.wav;-f;30;-g;600000|xavc-hd runs at 25 or 50 fps"
             "hd;${v};${w8};-f;50|RDD 9 HD422 1080i runs at"
@@ -543,6 +542,20 @@ elseif(AES3_TEST STREQUAL "delivery_refusals")
     endforeach()
     expect_refused("hd with an existing output" "output exists: ${prefix}_exists.mxf"
         sh ${script} hd -n -r ${RAW2BMX} -o ${prefix}_exists.mxf ${v} ${w8} -f 25)
+
+    # xavc-hd takes the 1920x1080 Class 100 CBG size of RDD 32 Table C.2 at 25 and 50 fps unless -g gives another.
+    foreach(case
+            "-f;25|--xavc-intra-cbg 559104 "
+            "-f;50|--xavc-intra-cbg 559104 "
+            "-f;25;-g;600000|--xavc-intra-cbg 600000 ")
+        string(REPLACE "|" ";" parts "${case}")
+        list(POP_BACK parts expected)
+        execute_process(COMMAND sh ${script} xavc-hd -n -r ${RAW2BMX} -o ${prefix}_dry.mxf ${v} -a ${prefix}_10.wav ${parts}
+            OUTPUT_VARIABLE dry ERROR_VARIABLE err RESULT_VARIABLE ret)
+        if(NOT ret EQUAL 0 OR NOT dry MATCHES "${expected}")
+            message(FATAL_ERROR "xavc-hd dry run (${ret}): ${parts}: ${dry}${err}")
+        endif()
+    endforeach()
 
 elseif(AES3_TEST STREQUAL "raw2bmx_op1a_rdd32_50p")
     # At 50p the system item's timecode (User Date, CP tag 0x81, SMPTE ST 12 in ST 331 order) runs at 25 and the

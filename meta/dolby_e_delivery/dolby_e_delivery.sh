@@ -9,8 +9,9 @@
 #            audio tracks, e.g. the 12 of the BSkyB tape layout.
 #   uhd      raw2bmx -t op1a --aes-3 --kag-size-512 --system-item with AVC High 4:2:2 Intra video (the XAVC Intra
 #            class; SMPTE RDD 32 structure). -g SIZE makes it XAVC Intra CBG (--xavc-intra-cbg SIZE).
-#   xavc-hd  raw2bmx -t op1a with AVC High 4:2:2 Intra 1920x1080 video (XAVC HD Intra class 100) in OP1a. -g SIZE
-#            is required: the coded frame size of the CBG operating point is not given in this repository.
+#   xavc-hd  raw2bmx -t op1a with AVC High 4:2:2 Intra 1920x1080 video (XAVC HD Intra class 100) in OP1a, XAVC Intra CBG
+#            with the 559104-byte coded frame size of 1920x1080 Class 100 at 25 and 50 fps (RDD 32 Table C.2); -g SIZE
+#            overrides it.
 #   ard-hdf  raw2bmx -t rdd9 --ard-zdf-hdf with MPEG-2 422P@HL 1080i/25 video: ARD_ZDF_HDF01a (8 audio tracks) or
 #            HDF01b (16), PCM or Dolby E; marked tracks get the Dolby E Sound Essence Coding.
 #   ard-xdf  raw2bmx -t op1a --ard-zdf-xdf with AVC High 4:2:2 (XAVC Long GOP) 1080p50 video: ARD_ZDF_XDF01, 16 PCM
@@ -48,7 +49,7 @@ usage: dolby_e_delivery.sh hd|op1a-hd|uhd|xavc-hd|ard-hdf|ard-xdf|rtve-hd|rtve-u
                       hd: raw2bmx -t rdd9 with --mpeg2lg_422p_hl_1080i video (2, 4 or 8 audio tracks)
                       op1a-hd: raw2bmx -t op1a with --mpeg2lg_422p_hl_1080i video (any number of audio tracks)
                       uhd: raw2bmx -t op1a --aes-3 --kag-size-512 --system-item with --avc_high_422_intra video
-                      xavc-hd: raw2bmx -t op1a with --avc_high_422_intra 1920x1080 video and -g (required);
+                      xavc-hd: raw2bmx -t op1a with --avc_high_422_intra 1920x1080 video, CBG 559104 bytes unless -g;
                       10 audio tracks, 25 or 50 fps
                       ard-hdf: raw2bmx -t rdd9 --ard-zdf-hdf with --mpeg2lg_422p_hl_1080i video at 25 fps;
                       8 (HDF01a) or 16 (HDF01b) audio tracks; marked tracks are Dolby E
@@ -75,8 +76,8 @@ usage: dolby_e_delivery.sh hd|op1a-hd|uhd|xavc-hd|ard-hdf|ard-xdf|rtve-hd|rtve-u
                       7.2.1), e.g. urn:smpte:ul:060e2b34.04010101.04020202.03021c00 for Dolby E (requires -m)
   -g SIZE             uhd, rtve-uhd and xavc-hd: XAVC Intra CBG (raw2bmx --xavc-intra-cbg, SMPTE RDD 32 7.3.1.1): every frame
                       padded to SIZE bytes, the coded frame size of the operating point (RDD 32 Tables C.2, C.3 for
-                      uhd, e.g. 1250304 for 4K Class 300 or 1999872 for 4K Class 480). Required for xavc-hd, which
-                      has no size in this repository. Without -g the index is VBE (Intra VBR)
+                      uhd, e.g. 1250304 for 4K Class 300 or 1999872 for 4K Class 480). xavc-hd defaults to 559104
+                      (1920x1080 Class 100 at 25 and 50 fps, Table C.2). Without -g the other profiles use VBE (Intra VBR)
   -A FILE             as11-dpp: AS-11 Core framework text file (raw2bmx --dm-file as11); ShimName must be UK DPP HD
   -U FILE             as11-dpp: UK DPP framework text file (raw2bmx --dm-file dpp)
   -S FILE             as11-dpp: segmentation text file (raw2bmx --seg)
@@ -249,8 +250,9 @@ elif [ -n "${tracks}" ]; then
 elif [ -n "${bits}" ]; then
     fail "-b applies only with -m"
 fi
+# xavc-hd: 1920x1080 Class 100 at 25 or 50 fps is 559,104 bytes (SMPTE RDD 32:2017 Table C.2, PDF page 24); -g overrides
 if [ "${profile}" = xavc-hd ] && [ -z "${cbgSize}" ]; then
-    fail "xavc-hd needs -g SIZE: the XAVC HD Intra class 100 CBG frame size is not in this repository"
+    cbgSize=559104
 fi
 if [ -n "${cbgSize}" ]; then
     case ${profile} in uhd | rtve-uhd | xavc-hd) ;; *) fail "-g applies only to the uhd, rtve-uhd and xavc-hd profiles" ;; esac

@@ -22,7 +22,7 @@
 * OP-1A files written with `--aes-3` carry Channel Status Mode `1` (MINIMUM) and Fixed Channel Status Data (byte 0 `0x85`) on PCM AES3 descriptors, as RDD 9 files do (SMPTE RDD 32 Annex B)
 * Added `meta/dolby_e_delivery/dolby_e_delivery.sh`, a Dolby E delivery script that wraps a video file and a WAVE of PCM and Dolby E tracks with raw2bmx, marking the Dolby E tracks with `--aes3-non-audio`: `hd` (RDD 9) and `uhd` (OP-1A) profiles, the word length of the marked tracks (`-b`), the start timecode (`-t`), and `-n` to print the raw2bmx command without running it
 * The Dolby E delivery script's `uhd` profile uses `-t op1a --aes-3 --kag-size-512 --system-item` (SMPTE RDD 32 structure)
-* The Dolby E delivery script has an `op1a-hd` profile (XDCAM HD422 in OP-1A without the RDD 9 track limit) and an `xavc-hd` profile (XAVC HD Intra class 100 in OP-1A with BT.709 colour labels, `-g` required, 10 audio tracks, 25 or 50 fps)
+* The Dolby E delivery script has an `op1a-hd` profile (XDCAM HD422 in OP-1A without the RDD 9 track limit) and an `xavc-hd` profile (XAVC HD Intra class 100 in OP-1A with BT.709 colour labels, CBG coded frame size 559104 bytes from SMPTE RDD 32 Table C.2 unless `-g` gives another, 10 audio tracks, 25 or 50 fps)
 * The Dolby E delivery script takes `-R` for the RTVE MXF settings: BT.709 colour labels for the HD profiles, BT.2020 primaries and HLG transfer for `uhd`, and a 24-bit WAVE
 * The Dolby E delivery script reads the WAVE header and refuses a file that is not 48 kHz
 * The Dolby E delivery script takes `-g SIZE` with the `uhd` profile to write XAVC Intra CBG (`raw2bmx --xavc-intra-cbg SIZE`)
