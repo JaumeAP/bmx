@@ -2,7 +2,9 @@
 
 This page maps the MXF delivery specifications of several broadcasters to the profiles of the Dolby E delivery
 script (`meta/dolby_e_delivery`). It is a summary written for this repository: it quotes no specification text. The
-specifications themselves are kept outside the repository, because they belong to their publishers.
+specifications themselves are kept outside the repository, because they belong to their publishers. For each
+requirement, the code that applies it, the test that checks it and the gaps, see
+[requirements-matrix.md](requirements-matrix.md).
 
 Each row gives the rule that matters for the MXF file, whether the script meets it, and what is left to the caller or
 to a later change. The checks cover what the script can see: the container, the WAVE header, the track count, the frame
