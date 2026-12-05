@@ -1421,6 +1421,12 @@ elseif(AES3_TEST STREQUAL "op1a_container_labels")
     run_command(${RAW2BMX} --regtest -t op1a --st379-2 -f 25 -o ${prefix}_3.mxf -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio)
     expect_count(${prefix}_3.mxf "${constraints_key}" 1 "Container Constraints Sub-Descriptors with --st379-2")
 
+    # The ARD ZDF XDF flavour signals ST 379-2 itself (and uses 512-byte KAG): one constraints sub-descriptor without
+    # --st379-2 too. The picture is an intra stream here; the XAVC Long GOP essence is not in the test set.
+    run_command(${CREATE_TEST_ESSENCE} -t 8 -d 12 ${prefix}_intra)
+    run_command(${RAW2BMX} --regtest -t op1a --ard-zdf-xdf -f 50 -o ${prefix}_xdf.mxf --avc_high_422_intra ${prefix}_intra)
+    expect_count(${prefix}_xdf.mxf "${constraints_key}" 1 "Container Constraints Sub-Descriptors with --ard-zdf-xdf")
+
     # A sound item holds at most 127 essence elements (SMPTE ST 379-1 5.1.3): 127 sound tracks are written, a 128th is
     # refused (the track counter is eight bits and used to wrap).
     set(sound127)
@@ -1430,6 +1436,40 @@ elseif(AES3_TEST STREQUAL "op1a_container_labels")
     run_command(${RAW2BMX} --regtest -t op1a -f 25 -o ${prefix}_127.mxf ${sound127})
     expect_refused("raw2bmx with 128 sound tracks" "At most 127 tracks of one kind"
         ${RAW2BMX} --regtest -t op1a -f 25 -o ${prefix}_128.mxf ${sound127} -q 24 --pcm ${prefix}_audio)
+
+elseif(AES3_TEST STREQUAL "rdd9_container_labels")
+    # RDD 9 files carry the multi-track operational pattern label (ST 378) with two or more sound tracks, and no
+    # uni-track label. RDD 9 writes 2, 4, 8 or 16 sound tracks here; 127 are accepted and a 128th is refused (ST 379-1
+    # 5.1.3), with the same limit as OP-1A (RDD9File.cpp). One sound track is refused (RDD9ContentPackage.cpp).
+    set(op1a_uni "060e2b34040101[0-9a-f][0-9a-f]0d01020101010100")
+    set(op1a_multi "060e2b34040101[0-9a-f][0-9a-f]0d01020101010900")
+    run_command(${CREATE_TEST_ESSENCE} -t 14 -d 24 ${prefix}_video)
+    run_command(${CREATE_TEST_ESSENCE} -t 42 -d 24 ${prefix}_audio)
+    run_command(${RAW2BMX} --regtest -t rdd9 -f 25 -o ${prefix}_2.mxf
+        --mpeg2lg_422p_hl_1080i ${prefix}_video -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio)
+    expect_count(${prefix}_2.mxf "${op1a_multi}" 4 "RDD 9 multi-track labels of a two-track file")
+    expect_count(${prefix}_2.mxf "${op1a_uni}" 0 "RDD 9 uni-track labels of a two-track file")
+
+    set(sound127)
+    foreach(i RANGE 1 127)
+        list(APPEND sound127 -q 24 --pcm ${prefix}_audio)
+    endforeach()
+    run_command(${RAW2BMX} --regtest -t rdd9 -f 25 -o ${prefix}_127.mxf --mpeg2lg_422p_hl_1080i ${prefix}_video ${sound127})
+    expect_refused("raw2bmx RDD 9 with 128 sound tracks" "At most 127 tracks of one kind"
+        ${RAW2BMX} --regtest -t rdd9 -f 25 -o ${prefix}_128.mxf --mpeg2lg_422p_hl_1080i ${prefix}_video ${sound127}
+            -q 24 --pcm ${prefix}_audio)
+
+elseif(AES3_TEST STREQUAL "op1a_timecode_track")
+    # An OP-1A file written with -y carries the start timecode in its timecode components (the material package and
+    # the file source package, two components of the same key) and in the file, as 10:00:00:00 at 25 fps = 900000
+    # frames (0xdbba0).
+    set(timecode_key "060e2b34025301010d01010101011400")
+    set(start_tc_10h "00000000000dbba0")
+    run_command(${CREATE_TEST_ESSENCE} -t 8 -d 12 ${prefix}_intra)
+    run_command(${RAW2BMX} --regtest -t op1a -f 25 -y 10:00:00:00 -o ${prefix}.mxf
+        --avc_high_422_intra ${prefix}_intra -q 24 --pcm ${prefix}_audio)
+    expect_count(${prefix}.mxf "${timecode_key}" 2 "timecode components of a clip with a start timecode")
+    expect_count(${prefix}.mxf "${start_tc_10h}" 2 "start timecode 10:00:00:00 at 25 fps")
 
 elseif(AES3_TEST STREQUAL "raw2bmx_opatom_timecode")
     # The timecode tracks of an OP-Atom file run at the timecode frame rate, not at the sound sample rate the clip
