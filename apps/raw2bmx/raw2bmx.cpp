@@ -4312,6 +4312,12 @@ int main(int argc, const char** argv)
             fprintf(stderr, "--xavc-intra-cbg requires an OP-1A clip and AVC High 10 or 4:2:2 Intra video\n");
             return 1;
         }
+        // XAVC Intra CBG forces the minimal partitions flavour, which would silently override --body-part
+        if (body_part) {
+            fprintf(stderr, "The --xavc-intra-cbg option writes the minimal partitions and cannot be combined with "
+                            "--body-part\n");
+            return 1;
+        }
     }
     if (op1a_clip_wrap && (clip_type != CW_OP1A_CLIP_TYPE || clip_sub_type == AS11_CLIP_SUB_TYPE)) {
         fprintf(stderr, "Ignoring unsupported --clip-wrap option\n");

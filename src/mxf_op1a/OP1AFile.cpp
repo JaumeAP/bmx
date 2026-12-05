@@ -100,6 +100,17 @@ mxfUMID OP1AFile::CreatePackageUID()
 
 OP1AFile::OP1AFile(int flavour, mxfpp::File *mxf_file, mxfRational frame_rate)
 {
+    // Refuse before anything is allocated: the destructor does not run when the constructor throws. The object
+    // owns mxf_file, so it is closed here.
+    if ((flavour & OP1A_OP_ATOM_FLAVOUR) &&
+        (flavour & (OP1A_MIN_PARTITIONS_FLAVOUR | OP1A_ARD_ZDF_HDF_PROFILE_FLAVOUR | OP1A_ARD_ZDF_XDF_PROFILE_FLAVOUR |
+                    OP1A_AS11_FLAVOUR | OP1A_IMF_FLAVOUR | OP1A_SYSTEM_ITEM_FLAVOUR)))
+    {
+        delete mxf_file;
+        BMX_EXCEPTION(("OP-Atom is not supported with the minimal partitions, ARD ZDF, AS-11, IMF or system item "
+                       "flavours"));
+    }
+
     mFlavour = flavour;
     mMXFFile = mxf_file;
     mFrameRate = frame_rate;
@@ -199,10 +210,6 @@ OP1AFile::OP1AFile(int flavour, mxfpp::File *mxf_file, mxfRational frame_rate)
     }
 
     if ((flavour & OP1A_OP_ATOM_FLAVOUR)) {
-        BMX_CHECK_M(!(flavour & (OP1A_MIN_PARTITIONS_FLAVOUR | OP1A_ARD_ZDF_HDF_PROFILE_FLAVOUR |
-                                 OP1A_ARD_ZDF_XDF_PROFILE_FLAVOUR | OP1A_AS11_FLAVOUR | OP1A_IMF_FLAVOUR |
-                                 OP1A_SYSTEM_ITEM_FLAVOUR)),
-                    ("OP-Atom is not supported with the minimal partitions, ARD ZDF, AS-11, IMF or system item flavours"));
         // SMPTE ST 390 9.1: closed and complete header metadata and the CBE index table in the header partition,
         // the complete clip-wrapped essence container in one body partition and a repeat of the index table in
         // the footer partition. The preface's primary package is the top-level file package (ST 390 6).
