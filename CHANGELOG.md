@@ -38,6 +38,7 @@
 
 * Fixed links to SMPTE standards (https://github.com/ebu/bmx/pull/33)
 * The Dolby E delivery script refuses a data frame rate (`-e`) above 30: Dolby E has none (SMPTE RDD 33 Table 2). It used to accept `-e 50` with 50 fps video
+* The Dolby E delivery script's `rtve-hd` and `rtve-uhd` profiles require the RTVE layouts: `-m 5-8` or `-m 3-8` for HD and `-m 3-4` for UHD (RTVE 1.3, 2.3), `-e 25` (Dolby E at the video rate; 25 in 50p for UHD), and the timecode from 00:00:00:00 (RTVE 1.1, 2.1). They used to accept any whole AES pairs among the allowed tracks, no marks, no `-e` and any start timecode
 * Removed broken link to AVID OPAtom documentation
  
 ## v1.7

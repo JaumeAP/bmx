@@ -507,9 +507,9 @@ elseif(AES3_TEST STREQUAL "delivery_rtve")
     set(uhd -v ${prefix}_uhd_video -a ${prefix}_16.wav -f 50)
 
     file(REMOVE ${prefix}_hd_castilian.mxf ${prefix}_hd_co_official.mxf ${prefix}_uhd.mxf)
-    run_command(sh ${script} rtve-hd -r ${RAW2BMX} -o ${prefix}_hd_castilian.mxf ${hd} -m 5-8 -b 20)
+    run_command(sh ${script} rtve-hd -r ${RAW2BMX} -o ${prefix}_hd_castilian.mxf ${hd} -m 5-8 -b 20 -e 25)
     expect_count(${prefix}_hd_castilian.mxf "${status20}" 4 "rtve-hd castilian Dolby E channel status")
-    run_command(sh ${script} rtve-hd -r ${RAW2BMX} -o ${prefix}_hd_co_official.mxf ${hd} -m 3-8 -b 20)
+    run_command(sh ${script} rtve-hd -r ${RAW2BMX} -o ${prefix}_hd_co_official.mxf ${hd} -m 3-8 -b 20 -e 25)
     expect_count(${prefix}_hd_co_official.mxf "${status20}" 6 "rtve-hd co-official Dolby E channel status")
     run_command(sh ${script} rtve-uhd -r ${RAW2BMX} -o ${prefix}_uhd.mxf ${uhd} -m 3-4 -b 20 -e 25)
     expect_count(${prefix}_uhd.mxf "${status20}" 2 "rtve-uhd Dolby E channel status")
@@ -522,8 +522,8 @@ elseif(AES3_TEST STREQUAL "delivery_rtve")
     endif()
 
     foreach(case
-            "rtve-hd;${hd}|-t rdd9 -f 25/1 [^\n]*--color-prim bt709 --coding-eq bt709 --transfer-ch bt709 --mpeg2lg_422p_hl_1080i "
-            "rtve-uhd;${uhd}|-t op1a --aes-3 --kag-size-512 --system-item -f 50/1 [^\n]*--color-prim bt2020 --coding-eq bt2020 --transfer-ch hlg --avc_high_422_intra ")
+            "rtve-hd;${hd};-m;5-8;-b;20;-e;25|-t rdd9 -f 25/1 [^\n]*--color-prim bt709 --coding-eq bt709 --transfer-ch bt709 --mpeg2lg_422p_hl_1080i "
+            "rtve-uhd;${uhd};-m;3-4;-b;20;-e;25|-t op1a --aes-3 --kag-size-512 --system-item -f 50/1 [^\n]*--color-prim bt2020 --coding-eq bt2020 --transfer-ch hlg --avc_high_422_intra ")
         string(REPLACE "|" ";" parts "${case}")
         list(GET parts -1 expected)
         list(REMOVE_AT parts -1)
@@ -538,14 +538,21 @@ elseif(AES3_TEST STREQUAL "delivery_rtve")
             "rtve-hd;-v;${prefix}_hd_video;-a;${prefix}_4.wav;-f;25|rtve-hd takes 8 audio tracks"
             "rtve-hd;-v;${prefix}_hd_video;-a;${prefix}_8_16bit.wav;-f;25|rtve-hd needs a 24-bit WAVE"
             "rtve-hd;-v;${prefix}_hd_video;-a;${prefix}_8.wav;-f;30000/1001|rtve-hd runs at 25 fps"
-            "rtve-hd;${hd};-m;1-2;-b;20|Dolby E goes only on tracks 3-8"
-            "rtve-hd;${hd};-m;5;-b;20|mark whole AES pairs"
-            "rtve-hd;${hd};-m;4-5;-b;20|mark whole AES pairs"
-            "rtve-hd;${hd};-m;5-8;-b;24|Dolby E is 20 bits"
+            "rtve-hd;${hd}|give -m 5-8 or -m 3-8"
+            "rtve-hd;${hd};-m;1-2;-b;20;-e;25|give -m 5-8 or -m 3-8"
+            "rtve-hd;${hd};-m;5;-b;20;-e;25|give -m 5-8 or -m 3-8"
+            "rtve-hd;${hd};-m;3-4,7-8;-b;20;-e;25|Dolby E goes only on tracks 5-8"
+            "rtve-hd;${hd};-m;4-7;-b;20;-e;25|Dolby E goes only on tracks 5-8"
+            "rtve-hd;${hd};-m;5-8;-b;24;-e;25|Dolby E is 20 bits"
+            "rtve-hd;${hd};-m;5-8;-b;20|give -e 25"
+            "rtve-hd;${hd};-m;5-8;-b;20;-e;25;-t;10:00:00:00|the timecode starts at 00:00:00:00"
             "rtve-hd;${hd};-R|applies the RTVE settings itself"
             "rtve-uhd;-v;${prefix}_uhd_video;-a;${prefix}_8.wav;-f;50|rtve-uhd takes 16 audio tracks"
             "rtve-uhd;-v;${prefix}_uhd_video;-a;${prefix}_16.wav;-f;25|rtve-uhd runs at 50 fps"
-            "rtve-uhd;${uhd};-m;5-6;-b;20|Dolby E goes only on tracks 3-4"
+            "rtve-uhd;${uhd}|give -m 3-4"
+            "rtve-uhd;${uhd};-m;5-6;-b;20;-e;25|Dolby E goes only on tracks 3-4"
+            "rtve-uhd;${uhd};-m;3-4;-b;20|give -e 25"
+            "rtve-uhd;${uhd};-m;3-4;-b;20;-e;25;-t;01:00:00:00|the timecode starts at 00:00:00:00"
             "rtve-uhd;${uhd};-m;3-4;-b;20;-e;50|Dolby E has no frame rate above 30"
             "uhd;${uhd};-m;3-4;-b;20;-e;50|Dolby E has no frame rate above 30"
             "audio;-a;${prefix}_16.wav;-f;60;-m;3-4;-b;20;-e;60|Dolby E has no frame rate above 30")

@@ -18,10 +18,11 @@
 #   as11-dpp raw2bmx -t as11op1a with AVC-Intra Class 100 1080i/25 video: AMWA AS-11 UK DPP HD, 4 or 16 PCM tracks,
 #            with the AS-11 Core (-A), UK DPP (-U) and segmentation (-S) files raw2bmx reads.
 #   rtve-hd  RTVE HD emission master (technical specification of 07/07/2026, section 1): hd at 25 fps with exactly 8
-#            tracks, a 24-bit WAVE, BT.709 colour metadata, and Dolby E (20 bits) only in whole AES pairs among 3-8.
+#            tracks, a 24-bit WAVE, BT.709 colour metadata, Dolby E (20 bits, 25 fps) on tracks 5-8 (Castilian) or
+#            3-8 (co-official), and timecode from 00:00:00:00.
 #   rtve-uhd RTVE UHD HDR emission master (section 2): uhd at 50 fps with exactly 16 tracks, a 24-bit WAVE, BT.2020
-#            and HLG colour metadata, and Dolby E (20 bits) only on tracks 3-4. Tracks 5-14 carry the Dolby Atmos
-#            5.1.4 bed as PCM.
+#            and HLG colour metadata, Dolby E (20 bits, 25 fps, 2:1) on tracks 3-4, and timecode from 00:00:00:00.
+#            Tracks 5-14 carry the Dolby Atmos 5.1.4 bed as PCM.
 #   audio    raw2bmx -t op1a without video: frame-wrapped sound at the -f edit rate, unmarked tracks as Broadcast
 #            Wave elements and marked tracks as AES3 elements. -s UL sets the marked tracks' Sound Essence Coding.
 #   ed2      no video. Dolby Atmos over Dolby E (ED2): a 4-channel WAVE holding two AES3 non-audio pairs (AES1, AES2)
@@ -53,10 +54,10 @@ usage: dolby_e_delivery.sh hd|op1a-hd|uhd|xavc-hd|ard-hdf|ard-xdf|rtve-hd|rtve-u
                       8 (HDF01a) or 16 (HDF01b) audio tracks; marked tracks are Dolby E
                       ard-xdf: raw2bmx -t op1a --ard-zdf-xdf with --avc_high_422 video at 50 fps; 16 PCM tracks
                       as11-dpp: raw2bmx -t as11op1a with --avci100_1080i video at 25 fps; 4 or 16 PCM tracks; no -m
-                      rtve-hd: hd with RTVE 1 (07/07/2026): 25 fps, 8 tracks, 24 bits, BT.709; -m only whole
-                      pairs among tracks 3-8, -b 20
+                      rtve-hd: hd with RTVE 1 (07/07/2026): 25 fps, 8 tracks, 24 bits, BT.709; requires -m 5-8
+                      (Castilian) or -m 3-8 (co-official), -b 20, -e 25; timecode 00:00:00:00
                       rtve-uhd: uhd with RTVE 2: 50 fps, 16 tracks (5-14 the Dolby Atmos 5.1.4 bed in PCM), 24 bits,
-                      BT.2020 and HLG; -m only 3-4, -b 20, -e 25
+                      BT.2020 and HLG; requires -m 3-4, -b 20, -e 25; timecode 00:00:00:00
                       audio: raw2bmx -t op1a with no video; Broadcast Wave elements, AES3 elements for marked tracks
   -o OUTPUT.mxf       output file (must not exist)
   -v VIDEO            raw video elementary stream for the profile (every profile but audio)
@@ -79,7 +80,7 @@ usage: dolby_e_delivery.sh hd|op1a-hd|uhd|xavc-hd|ard-hdf|ard-xdf|rtve-hd|rtve-u
   -A FILE             as11-dpp: AS-11 Core framework text file (raw2bmx --dm-file as11); ShimName must be UK DPP HD
   -U FILE             as11-dpp: UK DPP framework text file (raw2bmx --dm-file dpp)
   -S FILE             as11-dpp: segmentation text file (raw2bmx --seg)
-  -t TIMECODE         start timecode hh:mm:ss:ff (default 00:00:00:00)
+  -t TIMECODE         start timecode hh:mm:ss:ff (default 00:00:00:00; rtve-hd and rtve-uhd take only 00:00:00:00)
   -c CHANNELS         channel count of AUDIO.wav when its header cannot be read
   -r RAW2BMX          raw2bmx binary (default: raw2bmx on PATH)
   -n                  print the raw2bmx command instead of running it
@@ -379,22 +380,39 @@ for item in $(echo "${tracks}" | tr ',' ' '); do
         track=$((track + 1))
     done
 done
-# RTVE: Dolby E at 20 bits in whole AES pairs. HD (1.3): tracks 1-2 are the Castilian Lt/Rt in PCM, and Dolby E may
-# take AES 2 (3-4, the co-official 2+2+2+2), AES 3 (5-6) and AES 4 (7-8). UHD (2.3): Dolby E on 3-4 only; 1-2, the
-# Dolby Atmos 5.1.4 bed on 5-14 and the audio description on 15-16 are PCM.
+# RTVE: Dolby E at 20 bits in whole AES pairs, in one of the layouts the specification gives. HD (1.3): tracks 1-2 are
+# the Castilian Lt/Rt in PCM; Dolby E takes AES 3-4 (5-8, the Castilian layout) or AES 2-4 (3-8, with the co-official
+# 2+2+2+2 on 3-4). UHD (2.3): Dolby E on 3-4 only; 1-2, the Dolby Atmos 5.1.4 bed on 5-14 and the audio description
+# on 15-16 are PCM. The timecode starts at 0:00:00:00 (1.1, 2.1).
 case ${profile} in
     rtve-hd | rtve-uhd)
-        if [ "${marked}" != " " ]; then
-            [ "${bits}" = 20 ] || fail "${profile}: Dolby E is 20 bits (RTVE 1.3, 2.3); give -b 20"
-        fi
+        [ "${timecode}" = 00:00:00:00 ] ||
+            fail "${profile}: the timecode starts at 00:00:00:00 (RTVE 1.1, 2.1), not ${timecode}"
+        # The marked tracks as positional parameters, to count them; the raw2bmx command line is built later with set --.
+        # shellcheck disable=SC2086
+        set -- ${marked}
         lowest=3
-        highest=8
-        [ "${profile}" = rtve-hd ] || highest=4
+        highest=4
+        if [ "${profile}" = rtve-hd ]; then
+            highest=8
+            case $# in
+                4) lowest=5 ;;
+                6) lowest=3 ;;
+                *) fail "rtve-hd: Dolby E goes on tracks 5-8 (Castilian) or 3-8 (co-official 2+2+2+2) (RTVE 1.3);" \
+                    "give -m 5-8 or -m 3-8" ;;
+            esac
+        else
+            [ $# -eq 2 ] || fail "rtve-uhd: Dolby E goes on tracks 3-4 (RTVE 2.3); give -m 3-4"
+        fi
+        [ "${bits}" = 20 ] || fail "${profile}: Dolby E is 20 bits (RTVE 1.3, 2.3); give -b 20"
+        # RTVE 1.3, 2.3: Dolby E at the frame rate of the video, aligned. HD: 25 in 25. UHD: Dolby E has no 50 fps
+        # rate (SMPTE RDD 33 Table 2), so it runs at 25 in 50p, one Dolby E frame per two pictures (RDD 33 Table 4).
+        rtveDataRational=$(rational "${dataRate}")
+        [ -n "${rtveDataRational}" ] && [ "${rtveDataRational% *}" -eq $((25 * ${rtveDataRational#* })) ] ||
+            fail "${profile}: Dolby E runs at 25 frames per second (RTVE 1.3, 2.3); give -e 25"
         for track in ${marked}; do
             [ "${track}" -ge "${lowest}" ] && [ "${track}" -le "${highest}" ] ||
                 fail "${profile}: Dolby E goes only on tracks ${lowest}-${highest}, not on track ${track}"
-            if [ $((track % 2)) -eq 1 ]; then partner=$((track + 1)); else partner=$((track - 1)); fi
-            case ${marked} in *" ${partner} "*) ;; *) fail "${profile}: mark whole AES pairs; track ${partner} goes with ${track}" ;; esac
         done
         ;;
     *) ;;
