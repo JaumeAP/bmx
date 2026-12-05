@@ -971,6 +971,12 @@ elseif(AES3_TEST STREQUAL "raw2bmx_opatom_timecode")
     expect_count(${prefix}_2997.mxf "15020002001e" 2 "rounded timecode base 30")
     expect_count(${prefix}_2997.mxf "15010008000000000001a5e0" 2 "start timecode 01:00:00:00")
 
+    # --dur counts sound samples in a clip-wrapped sound-only file, and the read of several samples stops at it: it
+    # used to write a whole read (1920 samples) for --dur 100.
+    run_command(${RAW2BMX} --regtest -t op1a --opatom -f 25 --dur 100 -o ${prefix}_dur.mxf --wave ${prefix}.wav)
+    hex_value(100 8 dur_hex)
+    expect_count(${prefix}_dur.mxf "0202000800000000${dur_hex}" 4 "sound durations of --dur 100, in samples")
+
     # --no-tc-track writes no timecode track.
     run_command(${RAW2BMX} --regtest -t op1a --opatom --no-tc-track -f 25 -o ${prefix}_none.mxf --wave ${prefix}.wav)
     expect_count(${prefix}_none.mxf "060e2b34025301010d01010101011400" 0 "timecode components")

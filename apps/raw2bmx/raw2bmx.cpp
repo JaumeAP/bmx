@@ -6354,13 +6354,18 @@ int main(int argc, const char** argv)
             if (regtest_end >= 0 && total_read >= regtest_end)
                 break;
 
+            // a read of several samples must not go past --dur
+            uint32_t read_size = max_samples_per_read;
+            if (max_samples_per_read > 1 && duration >= 0 && duration - total_read < (int64_t)read_size)
+                read_size = (uint32_t)(duration - total_read);
+
             // read samples into input buffers first to ensure the frame data is available for all tracks
-            uint32_t min_num_samples = max_samples_per_read;
+            uint32_t min_num_samples = read_size;
             uint32_t num_samples;
             for (i = 0; i < inputs.size(); i++) {
                 RawInput *input = &inputs[i];
                 if (!input->disabled && input->essence_type != TIMED_TEXT) {
-                    num_samples = read_samples(input, max_samples_per_read);
+                    num_samples = read_samples(input, read_size);
                     if (num_samples < min_num_samples) {
                         min_num_samples = num_samples;
                         if (min_num_samples == 0)

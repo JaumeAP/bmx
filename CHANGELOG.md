@@ -52,6 +52,7 @@
 * The Dolby E delivery script refuses an argument that is not an option (for example an unquoted path with a space): it used to stop reading options there, so a later `-m 3-4 -b 20` was dropped and a file without marked tracks was written with exit code 0
 * The Dolby E delivery script refuses a track number with a leading zero in `-m` (`05`, `05-08`). It used to pass the range check and then mark no such track, silently, and the shell could read it as octal
 * The Dolby E delivery script's `hd` profile refuses `-f 24000/1001`: it accepted the rate, but the profile writes the MPEG-2 1080i picture type, which `raw2bmx` takes at 25 and 30000/1001 only, so the run ended in `Essence type ... @24000/1001 Hz not supported for clip type 'RDD9 MXF'`
+* `raw2bmx` stops a clip-wrapped sound-only OP-Atom file exactly at `--dur`: a read of several samples is limited to the samples left, where it used to write a whole read (up to 1919 samples too many)
  
 ## v1.7
 
