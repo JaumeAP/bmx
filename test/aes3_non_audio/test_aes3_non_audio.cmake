@@ -181,6 +181,43 @@ elseif(AES3_TEST STREQUAL "group_split")
         endif()
     endforeach()
 
+    # The same group with the sound file listed first: the group position must not come from the split sound member,
+    # or every other picture is skipped. The pictures equal the input's.
+    run_command(${BMXTRANSWRAP} --regtest -t op1a --group -o ${prefix}_sound_first.mxf
+        ${prefix}_sound.mxf ${prefix}_video.mxf)
+    run_command(${MXF2RAW} --ess-out ${prefix}_sound_first ${prefix}_sound_first.mxf)
+    run_command(${MXF2RAW} --ess-out ${prefix}_video_in ${prefix}_video.mxf)
+    file(READ ${prefix}_sound_first_v0.raw first_pictures HEX)
+    file(READ ${prefix}_video_in_v0.raw in_pictures HEX)
+    if(NOT first_pictures STREQUAL in_pictures)
+        message(FATAL_ERROR "the pictures of the group with the sound listed first differ from the input's")
+    endif()
+    foreach(track 0 1)
+        file(READ ${prefix}_sound_first_a${track}.raw first_bytes HEX)
+        file(READ ${prefix}_out_a${track}.raw out_bytes HEX)
+        if(NOT first_bytes STREQUAL out_bytes)
+            message(FATAL_ERROR "sound track ${track} of the group with the sound listed first differs")
+        endif()
+    endforeach()
+
+    # An odd start (--start 1) begins in the middle of the first sound frame: the 23 group frames carry the sound
+    # from sample 960 on, 960 samples of 3 bytes per frame.
+    run_command(${BMXTRANSWRAP} --regtest -t op1a --group --start 1 -o ${prefix}_odd.mxf
+        ${prefix}_video.mxf ${prefix}_sound.mxf)
+    run_command(${MXF2RAW} --ess-out ${prefix}_odd ${prefix}_odd.mxf)
+    math(EXPR odd_offset "960 * 3 * 2")
+    math(EXPR odd_length "23 * 960 * 3 * 2")
+    foreach(track 0 1)
+        file(READ ${prefix}_odd_a${track}.raw odd_bytes HEX)
+        file(READ ${prefix}_in_a${track}.raw in_bytes HEX)
+        string(LENGTH "${odd_bytes}" length)
+        string(SUBSTRING "${in_bytes}" ${odd_offset} ${odd_length} in_part)
+        if(NOT length EQUAL odd_length OR NOT odd_bytes STREQUAL in_part)
+            message(FATAL_ERROR "sound track ${track} of the group started at 1 does not start at sample 960 "
+                                "or does not hold 23 frames (${length} hex digits, ${odd_length} expected)")
+        endif()
+    endforeach()
+
 elseif(AES3_TEST STREQUAL "sound_coding")
     # --sound-coding writes Sound Essence Coding (local tag 3D06, 16 bytes) in OP-1A only: RDD 9 has no such property
     # (RDD 9 section 7), and bmxtranswrap does not copy it.

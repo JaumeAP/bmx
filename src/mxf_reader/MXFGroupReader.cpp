@@ -118,6 +118,7 @@ MXFGroupReader::MXFGroupReader()
     mEmptyFramesSet = false;
     mReadStartPosition = 0;
     mReadDuration = -1;
+    mSplitPosition = 0;
 }
 
 MXFGroupReader::~MXFGroupReader()
@@ -468,12 +469,21 @@ uint32_t MXFGroupReader::Read(uint32_t num_samples, bool is_top)
 
             if (mSplitFactors[i] > 1) {
                 // Read the member frames that start in this group range and split them; the parts of a frame
-                // read earlier are already in the frame buffers.
+                // read earlier are already in the frame buffers. A read that starts inside a member frame not
+                // read yet (after a seek to an odd position) reads that frame too and drops its leading parts.
                 int64_t factor = mSplitFactors[i];
                 int64_t member_next = ceil_div(current_position, factor);
                 int64_t member_end = ceil_div(current_position + num_samples, factor);
-                if (mReaders[i]->GetPosition() != member_next)
-                    mReaders[i]->Seek(member_next);
+                uint32_t skip_parts = 0;
+                if (mReaders[i]->GetPosition() != member_next) {
+                    int64_t member_first = floor_div(current_position, factor);
+                    if (member_first != member_next) {
+                        member_next = member_first;
+                        skip_parts = (uint32_t)(current_position - member_first * factor);
+                    }
+                    if (mReaders[i]->GetPosition() != member_next)
+                        mReaders[i]->Seek(member_next);
+                }
                 uint32_t member_num_samples = (uint32_t)(member_end - member_next);
                 uint32_t member_num_read = 0;
                 if (member_num_samples > 0) {
@@ -487,7 +497,7 @@ uint32_t MXFGroupReader::Read(uint32_t num_samples, bool is_top)
                     member_num_read = mReaders[i]->Read(member_num_samples, false);
                     if (member_num_read < member_num_samples && mReaders[i]->ReadError())
                         throw BMXException(mReaders[i]->ReadErrorMessage());
-                    SplitMemberFrames(i, member_next * factor, frames_before);
+                    SplitMemberFrames(i, member_next * factor, frames_before, skip_parts);
                 }
                 int64_t group_end = (member_next + member_num_read) * factor;
                 if (member_num_read == member_num_samples || group_end > current_position + num_samples)
@@ -524,6 +534,7 @@ uint32_t MXFGroupReader::Read(uint32_t num_samples, bool is_top)
         }
 
         CompleteRead();
+        mSplitPosition = current_position + max_read_num_samples;
 
         return max_read_num_samples;
     }
@@ -555,19 +566,27 @@ void MXFGroupReader::Seek(int64_t position)
 
         mReaders[i]->Seek(CONVERT_GROUP_POS(position));
     }
+    mSplitPosition = position;
 }
 
 int64_t MXFGroupReader::GetPosition() const
 {
+    // A split member is a whole member frame ahead after reading its first part, so the position comes from a
+    // member that is not split, or from the group's own count when only split members are enabled.
+    bool split_enabled = false;
     size_t i;
     for (i = 0; i < mReaders.size(); i++) {
         if (!mReaders[i]->IsEnabled())
             continue;
+        if (i < mSplitFactors.size() && mSplitFactors[i] > 1) {
+            split_enabled = true;
+            continue;
+        }
 
         return CONVERT_MEMBER_POS(mReaders[i]->GetPosition());
     }
 
-    return 0;
+    return split_enabled ? mSplitPosition : 0;
 }
 
 int16_t MXFGroupReader::GetMaxPrecharge(int64_t position, bool limit_to_available) const
@@ -862,7 +881,8 @@ bool MXFGroupReader::CanSplitMember(MXFReader *reader) const
     return true;
 }
 
-void MXFGroupReader::SplitMemberFrames(size_t index, int64_t group_position, const vector<size_t> &frames_before)
+void MXFGroupReader::SplitMemberFrames(size_t index, int64_t group_position, const vector<size_t> &frames_before,
+                                       uint32_t skip_parts)
 {
     // The group's 48 kHz sample sequence gives the samples of each part; the sum over a member frame matches the
     // member's own sequence when the sequences start together (e.g. 1602 = 801 + 801, 1601 = 800 + 801 at 59.94).
@@ -888,12 +908,16 @@ void MXFGroupReader::SplitMemberFrames(size_t index, int64_t group_position, con
         for (f = 0; f < total; f++)
             frames.push_back(buffer->GetLastFrame(true));
         int64_t position = group_position;
+        bool first_new_frame = true;
         for (f = 0; f < frames.size(); f++) {
             if (f < frames_before[t]) {
                 buffer->PushFrame(frames[f]);
                 continue;
             }
             Frame *frame = frames[f];
+            // The leading parts of the first frame read lie before the read position: drop them.
+            uint32_t drop_parts = first_new_frame ? skip_parts : 0;
+            first_new_frame = false;
             uint32_t frame_samples = frame->GetSize() / block_align;
             uint32_t offset = 0;
             uint32_t part;
@@ -905,6 +929,10 @@ void MXFGroupReader::SplitMemberFrames(size_t index, int64_t group_position, con
                 if (part + 1 == factor && offset + samples != frame_samples) {
                     log_warn("Sound frame of %u samples does not split into %u group frames of the %d/%d sequence\n",
                              frame_samples, factor, mEditRate.numerator, mEditRate.denominator);
+                }
+                if (part < drop_parts) {
+                    offset += samples;
+                    continue;
                 }
 
                 Frame *split_frame = frame->Clone();

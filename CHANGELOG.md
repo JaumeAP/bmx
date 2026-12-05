@@ -39,6 +39,7 @@
 * Fixed links to SMPTE standards (https://github.com/ebu/bmx/pull/33)
 * The Dolby E delivery script refuses a data frame rate (`-e`) above 30: Dolby E has none (SMPTE RDD 33 Table 2). It used to accept `-e 50` with 50 fps video
 * Removed broken link to AVID OPAtom documentation
+* A group with split sound (e.g. 25 Hz sound with 50p video) no longer drops every other picture when the sound file is listed first, and an odd start (`--start 1`) no longer stops bmxtranswrap with a `'frame' assertion failed` error: the group position no longer comes from the split sound member, and a read that starts inside a sound frame keeps its second half
  
 ## v1.7
 
