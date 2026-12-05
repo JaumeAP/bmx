@@ -15,8 +15,8 @@ calls it.
 | `ard-hdf` | `rdd9 --ard-zdf-hdf` (ARD_ZDF_HDF01a/b v1.1), 25 fps | `--mpeg2lg_422p_hl_1080i` | 8 (HDF01a) or 16 (HDF01b); marked tracks are Dolby E | always: BT.709 |
 | `ard-xdf` | `op1a --ard-zdf-xdf` (ARD_ZDF_XDF01), 50 fps | `--avc_high_422` (XAVC Long GOP 1080p50) | 16 PCM | none |
 | `as11-dpp` | `as11op1a` (AMWA AS-11 UK DPP HD), 25 fps | `--avci100_1080i` (AVC-Intra Class 100, 1080i/25) | 4 or 16 PCM | none |
-| `rtve-hd` | `rdd9` (RTVE section 1), 25 fps | `--mpeg2lg_422p_hl_1080i` | 8; Dolby E only in whole pairs among 3-8 | always: BT.709 |
-| `rtve-uhd` | as `uhd` (RTVE section 2), 50 fps | `--avc_high_422_intra` | 16; Dolby E only on 3-4 | always: BT.2020, HLG |
+| `rtve-hd` | `rdd9` (RTVE section 1), 25 fps | `--mpeg2lg_422p_hl_1080i` | 8; Dolby E on 5-8 or 3-8 | always: BT.709 |
+| `rtve-uhd` | as `uhd` (RTVE section 2), 50 fps | `--avc_high_422_intra` | 16; Dolby E on 3-4 | always: BT.2020, HLG |
 | `audio` | `op1a`, frame wrapped at the `-f` edit rate | none | as many as the WAVE has | none |
 
 `op1a-hd`, `xavc-hd`, `ard-hdf`, `ard-xdf`, `as11-dpp`, `rtve-hd` and `rtve-uhd` need a 24-bit WAVE; so does any
@@ -25,7 +25,7 @@ profile with `-R`.
 ## RTVE
 
 ```sh
-dolby_e_delivery.sh rtve-hd -o OUTPUT.mxf -v VIDEO.m2v -a AUDIO8.wav -f 25 -m 5-8 -b 20
+dolby_e_delivery.sh rtve-hd -o OUTPUT.mxf -v VIDEO.m2v -a AUDIO8.wav -f 25 -m 5-8 -b 20 -e 25
 dolby_e_delivery.sh rtve-uhd -o OUTPUT.mxf -v VIDEO.h264 -a AUDIO16.wav -f 50 -m 3-4 -b 20 -e 25
 ```
 
@@ -33,13 +33,16 @@ dolby_e_delivery.sh rtve-uhd -o OUTPUT.mxf -v VIDEO.h264 -a AUDIO16.wav -f 50 -m
 `hd -R` and `uhd -R` write, and also check what RTVE fixes:
 
 1. `rtve-hd`: 25 fps (1080i/25) and exactly 8 tracks, "even if some are empty". Tracks 1-2 are the Castilian Lt/Rt in
-   PCM. Dolby E may take AES 2 (tracks 3-4, the co-official 2+2+2+2), AES 3 (5-6) and AES 4 (7-8), in whole pairs:
-   `-m 5-8` for the Castilian layout, `-m 3-8` for the co-official one.
-2. `rtve-uhd`: 50 fps and exactly 16 tracks. Dolby E (5.1+2, the original version) goes on tracks 3-4 only. Tracks
+   PCM. Dolby E takes one of the two layouts RTVE 1.3 gives, and nothing else: `-m 5-8` (Castilian: AES 3 and 4) or
+   `-m 3-8` (co-official: AES 2 holds the 2+2+2+2 languages, then AES 3 and 4).
+2. `rtve-uhd`: 50 fps and exactly 16 tracks. Dolby E (5.1+2, the original version) goes on tracks 3-4 (`-m 3-4`,
+   required). Tracks
    1-2 (Castilian L/R), 5-14 (the Dolby Atmos 5.1.4 bed: L R C LFE Ls Rs Tfl Tfr Tbl Tbr) and 15-16 (audio
    description) are PCM. RTVE's "Dolby Atmos" is this channel bed: the specification asks for no ADM, IAB or object
    metadata. Dolby E has no 50 fps rate, so it runs at 25 inside the 50p file (`-e 25`, SMPTE RDD 33 Table 4).
-3. Both: a 24-bit WAVE, Dolby E at 20 bits (`-b 20`), the colour metadata of `-R`. `-R` itself is refused.
+3. Both: a 24-bit WAVE, Dolby E at 20 bits (`-b 20`) and at 25 frames per second (`-e 25`, both required; RTVE 1.3
+   and 2.3 ask for Dolby E at the video rate), the timecode from 00:00:00:00 (RTVE 1.1, 2.1; `-t` takes no other
+   value), the colour metadata of `-R`. `-R` itself is refused.
 
 Not checked: loudness (EBU R 128), the Dolby E metadata, the 2 s of black before the first picture with Dolby E 5.1,
 the 10 s of black before textless material, the file name, the video bit rate, and what each PCM track holds. XAVC
