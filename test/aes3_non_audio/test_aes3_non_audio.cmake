@@ -595,6 +595,27 @@ elseif(AES3_TEST STREQUAL "raw2bmx_op1a_rdd32_50p")
     expect_count(${prefix}.mxf "${user_date}[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]80" 12
         "frames with field mark")
 
+elseif(AES3_TEST STREQUAL "raw2bmx_op1a_rdd32_60p")
+    # At 59.94p and 60p the system item's timecode runs at 30 and the field mark (bit 7 of the seconds byte at 30,
+    # SMPTE ST 12-1 bit 35) is set on the second frame of each pair (SMPTE RDD 32 5.3.3 for 59.94p; ST 12-1 for 60p).
+    # The picture is VC-3 1253, which raw2bmx writes in OP-1A at both rates; the field mark does not depend on it.
+    run_command(${CREATE_TEST_ESSENCE} -t 40 -d 24 ${prefix}_video)
+    string(REPEAT "00" 17 creation_date)
+    set(user_date "060e2b34040101030d010301027f0100${creation_date}81")
+    foreach(rate 60000/1001 60)
+        string(REPLACE "/" "_" name ${rate})
+        run_command(${RAW2BMX} --regtest -t op1a --aes-3 --kag-size-512 --system-item -f ${rate} -o ${prefix}_${name}.mxf
+            --vc3_1080p_1253 ${prefix}_video
+            -q 24 --pcm ${prefix}_audio
+        )
+        expect_count(${prefix}_${name}.mxf "${user_date}00000000" 1 "${rate}: first frame of pair 00:00:00:00")
+        expect_count(${prefix}_${name}.mxf "${user_date}00800000" 1 "${rate}: second frame of pair 00:00:00:00, field mark set")
+        expect_count(${prefix}_${name}.mxf "${user_date}[0-9a-f][0-9a-f][0-7][0-9a-f]0000" 12
+            "${rate}: frames without field mark")
+        expect_count(${prefix}_${name}.mxf "${user_date}[0-9a-f][0-9a-f][89a-f][0-9a-f]0000" 12
+            "${rate}: frames with field mark")
+    endforeach()
+
 elseif(AES3_TEST STREQUAL "delivery_audio")
     # The delivery script's audio profile: a 4-channel WAVE becomes an OP-1A file of four frame-wrapped mono tracks
     # with no picture, tracks 1-2 Broadcast Wave elements and tracks 3-4 AES3 elements marked as 20-bit non-audio data
@@ -788,7 +809,9 @@ elseif(AES3_TEST STREQUAL "delivery_rtve")
 
     foreach(case
             "rtve-hd;${hd};-m;5-8;-b;20;-e;25|-t rdd9 -f 25/1 [^\n]*--color-prim bt709 --coding-eq bt709 --transfer-ch bt709 --mpeg2lg_422p_hl_1080i "
-            "rtve-uhd;${uhd};-m;3-4;-b;20;-e;25|-t op1a --aes-3 --kag-size-512 --system-item -f 50/1 [^\n]*--color-prim bt2020 --coding-eq bt2020 --transfer-ch hlg --avc_high_422_intra ")
+            "rtve-uhd;${uhd};-m;3-4;-b;20;-e;25|-t op1a --aes-3 --kag-size-512 --system-item -f 50/1 [^\n]*--color-prim bt2020 --coding-eq bt2020 --transfer-ch hlg --avc_high_422_intra "
+            # uhd itself passes the same RDD 32 options, and no colour option without -R.
+            "uhd;${uhd};-m;3-4;-b;20;-e;25|-t op1a --aes-3 --kag-size-512 --system-item -f 50/1 [^\n]* --avc_high_422_intra ")
         string(REPLACE "|" ";" parts "${case}")
         list(GET parts -1 expected)
         list(REMOVE_AT parts -1)
@@ -796,6 +819,10 @@ elseif(AES3_TEST STREQUAL "delivery_rtve")
             OUTPUT_VARIABLE dry ERROR_VARIABLE err RESULT_VARIABLE ret)
         if(NOT ret EQUAL 0 OR NOT dry MATCHES "${expected}")
             message(FATAL_ERROR "dry run (${ret}): ${parts}: ${dry}${err}")
+        endif()
+        list(GET parts 0 profile)
+        if(profile STREQUAL "uhd" AND dry MATCHES "--color-prim|--coding-eq|--transfer-ch")
+            message(FATAL_ERROR "uhd without -R passes a colour option: ${dry}")
         endif()
     endforeach()
 
@@ -1081,6 +1108,83 @@ elseif(AES3_TEST STREQUAL "delivery_hd")
     expect_colour(${prefix}_op1a_hd12.mxf 1 1 1 "op1a-hd -R BT.709 colour")
     expect_timecode(${prefix}_op1a_hd12.mxf "00:00:00:00")
     expect_read_ok(${prefix}_op1a_hd12.mxf)
+
+    # RF64 and BW64 input (EBU Tech 3306, ITU-R BS.2088): the 2-track WAVE is copied and its header patched in place.
+    # The RIFF id becomes RF64 or BW64 with size 0xFFFFFFFF, the JUNK chunk that bmx reserves becomes the ds64 chunk
+    # (RIFF size, data size, sample count) and the data chunk size becomes 0xFFFFFFFF.
+    function(le_escape value bytes out_var)
+        set(escaped "")
+        foreach(i RANGE 1 ${bytes})
+            math(EXPR byte "${value} % 256")
+            math(EXPR value "${value} / 256")
+            math(EXPR d1 "${byte} / 64")
+            math(EXPR d2 "(${byte} / 8) % 8")
+            math(EXPR d3 "${byte} % 8")
+            string(APPEND escaped "\\${d1}${d2}${d3}")
+        endforeach()
+        set(${out_var} "${escaped}" PARENT_SCOPE)
+    endfunction()
+
+    function(patch_bytes file offset escaped)
+        execute_process(COMMAND sh -c "printf '${escaped}' | dd of='${file}' bs=1 seek=${offset} conv=notrunc 2>/dev/null"
+            RESULT_VARIABLE ret)
+        if(NOT ret EQUAL 0)
+            message(FATAL_ERROR "patching ${file} at ${offset} failed (${ret})")
+        endif()
+    endfunction()
+
+    function(make_wave64 in out magic)
+        file(READ ${in} hex HEX)
+        string(LENGTH "${hex}" hex_length)
+        math(EXPR size "${hex_length} / 2")
+        string(FIND "${hex}" "4a554e4b1c000000" junk)
+        string(FIND "${hex}" "666d7420" fmt)
+        if(junk LESS 0 OR fmt LESS 0)
+            message(FATAL_ERROR "${in}: no JUNK or fmt chunk")
+        endif()
+        string(SUBSTRING "${hex}" ${fmt} -1 after_fmt)
+        string(FIND "${after_fmt}" "64617461" data)
+        if(data LESS 0)
+            message(FATAL_ERROR "${in}: no data chunk")
+        endif()
+        math(EXPR junk "${junk} / 2")
+        math(EXPR data "(${fmt} + ${data}) / 2")
+        math(EXPR block_align_at "${fmt} + 40")
+        string(SUBSTRING "${hex}" ${block_align_at} 2 lo)
+        math(EXPR block_align_at "${block_align_at} + 2")
+        string(SUBSTRING "${hex}" ${block_align_at} 2 hi)
+        math(EXPR block_align "0x${hi}${lo}")
+        math(EXPR data_size "${size} - ${data} - 8")
+        math(EXPR riff_size "${size} - 8")
+        math(EXPR samples "${data_size} / ${block_align}")
+        configure_file(${in} ${out} COPYONLY)
+        le_escape(${riff_size} 8 riff_escaped)
+        le_escape(${data_size} 8 data_escaped)
+        le_escape(${samples} 8 samples_escaped)
+        patch_bytes(${out} 0 "${magic}\\377\\377\\377\\377")
+        patch_bytes(${out} ${junk} "ds64")
+        math(EXPR at "${junk} + 8")
+        patch_bytes(${out} ${at} "${riff_escaped}${data_escaped}${samples_escaped}")
+        math(EXPR at "${data} + 4")
+        patch_bytes(${out} ${at} "\\377\\377\\377\\377")
+    endfunction()
+
+    foreach(magic RF64 BW64)
+        make_wave64(${prefix}_2.wav ${prefix}_2_${magic}.wav ${magic})
+        file(REMOVE ${prefix}_hd2_${magic}.mxf)
+        run_command(sh ${script} hd -r ${RAW2BMX} -o ${prefix}_hd2_${magic}.mxf -v ${prefix}_video -a ${prefix}_2_${magic}.wav
+            -f 25 -R)
+        expect_tracks(${prefix}_hd2_${magic}.mxf 2)
+        expect_read_ok(${prefix}_hd2_${magic}.mxf)
+        # The tracks of the 64-bit input last as long as those of the RIFF input.
+        execute_process(COMMAND ${MXF2RAW} --info ${prefix}_hd2_${magic}.mxf OUTPUT_VARIABLE info64)
+        execute_process(COMMAND ${MXF2RAW} --info ${prefix}_hd2.mxf OUTPUT_VARIABLE info32)
+        string(REGEX MATCHALL "duration *: [0-9]+" durations64 "${info64}")
+        string(REGEX MATCHALL "duration *: [0-9]+" durations32 "${info32}")
+        if(NOT durations64 STREQUAL durations32)
+            message(FATAL_ERROR "${magic} input: durations ${durations64}, RIFF input ${durations32}")
+        endif()
+    endforeach()
 
 elseif(AES3_TEST STREQUAL "op1a_container_labels")
     # The operational pattern label of an OP-1A file (SMPTE ST 378): byte 15 is 01 for a file with one track (uni-track)
