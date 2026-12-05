@@ -954,6 +954,47 @@ elseif(AES3_TEST STREQUAL "delivery_ed2")
         endif()
     endforeach()
 
+elseif(AES3_TEST STREQUAL "delivery_hd")
+    # The delivery script's hd and op1a-hd profiles write a file (CBC section 8.4 and the BSkyB specification): hd with
+    # 2 tracks and -R, hd with 8 tracks of which 3-8 are Dolby E at 20 bits, and op1a-hd with the 12 tracks of the BSkyB tape
+    # layout, Dolby E on 3-10. Each file is read back with mxf2raw: one MPEG-2 422P@HL 1080i picture track, the sound
+    # tracks and, for the marked ones, the AES3 non-audio channel status.
+    set(script "${TEST_SOURCE_DIR}/../../meta/dolby_e_delivery/dolby_e_delivery.sh")
+    status_pattern(20 status20)
+    run_command(${CREATE_TEST_ESSENCE} -t 14 -d 24 ${prefix}_video)
+    set(pcm -q 24 --pcm ${prefix}_audio)
+    foreach(count 2 8 12)
+        set(inputs)
+        foreach(i RANGE 1 ${count})
+            list(APPEND inputs ${pcm})
+        endforeach()
+        run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}_${count}.wav ${inputs})
+    endforeach()
+
+    function(expect_tracks file sounds)
+        execute_process(COMMAND ${MXF2RAW} --info ${file}
+            OUTPUT_VARIABLE info ERROR_VARIABLE info_err RESULT_VARIABLE ret)
+        string(REGEX MATCHALL "essence_type *: WAVE_PCM" found "${info}")
+        list(LENGTH found sound_count)
+        if(NOT ret EQUAL 0 OR NOT info MATCHES "essence_type *: MPEG_2_Long_GOP_422P_HL_1080i" OR NOT sound_count EQUAL ${sounds})
+            message(FATAL_ERROR "${file} (${ret}, ${sound_count} sound tracks, ${sounds} expected): ${info}${info_err}")
+        endif()
+    endfunction()
+
+    file(REMOVE ${prefix}_hd2.mxf ${prefix}_hd8.mxf ${prefix}_op1a_hd12.mxf)
+    run_command(sh ${script} hd -r ${RAW2BMX} -o ${prefix}_hd2.mxf -v ${prefix}_video -a ${prefix}_2.wav -f 25 -R)
+    expect_tracks(${prefix}_hd2.mxf 2)
+    expect_count(${prefix}_hd2.mxf "${status20}" 0 "hd with no marked track")
+
+    run_command(sh ${script} hd -r ${RAW2BMX} -o ${prefix}_hd8.mxf -v ${prefix}_video -a ${prefix}_8.wav -f 25 -m 3-8 -b 20 -e 25)
+    expect_tracks(${prefix}_hd8.mxf 8)
+    expect_count(${prefix}_hd8.mxf "${status20}" 6 "hd Dolby E channel status on tracks 3-8")
+
+    run_command(sh ${script} op1a-hd -r ${RAW2BMX} -o ${prefix}_op1a_hd12.mxf -v ${prefix}_video -a ${prefix}_12.wav -f 25 -R
+        -m 3-10 -b 20 -e 25)
+    expect_tracks(${prefix}_op1a_hd12.mxf 12)
+    expect_count(${prefix}_op1a_hd12.mxf "${status20}" 8 "op1a-hd Dolby E channel status on tracks 3-10")
+
 elseif(AES3_TEST STREQUAL "op1a_container_labels")
     # The operational pattern label of an OP-1A file (SMPTE ST 378): byte 15 is 01 for a file with one track (uni-track)
     # and 09 for more (multi-track), byte 16 is 00, and the label appears in the partition packs and the preface. An

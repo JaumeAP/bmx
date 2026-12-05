@@ -5,7 +5,7 @@ setup_test_dir("aes3_non_audio")
 set(tests raw2bmx_op1a raw2bmx_rdd9 bmxtranswrap group_split sound_coding raw2bmx_op1a_rdd32 raw2bmx_op1a_rdd32_50p raw2bmx_op1a_xavc_cbg op1a_container_labels raw2bmx_opatom_timecode raw2bmx_rdd9_ard_zdf_hdf refusals)
 # The delivery script is a POSIX shell script.
 if(UNIX)
-    list(APPEND tests delivery_audio delivery_ed2 delivery_ard delivery_as11 delivery_rtve delivery_refusals)
+    list(APPEND tests delivery_audio delivery_ed2 delivery_ard delivery_as11 delivery_rtve delivery_hd delivery_refusals)
 endif()
 
 foreach(test ${tests})
