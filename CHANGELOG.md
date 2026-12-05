@@ -41,6 +41,7 @@
 * The Dolby E delivery script refuses a data frame rate (`-e`) above 30: Dolby E has none (SMPTE RDD 33 Table 2). It used to accept `-e 50` with 50 fps video
 * The Dolby E delivery script's `rtve-hd` and `rtve-uhd` profiles require the RTVE layouts: `-m 5-8` or `-m 3-8` for HD and `-m 3-4` for UHD (RTVE 1.3, 2.3), `-e 25` (Dolby E at the video rate; 25 in 50p for UHD), and the timecode from 00:00:00:00 (RTVE 1.1, 2.1). They used to accept any whole AES pairs among the allowed tracks, no marks, no `-e` and any start timecode
 * Removed broken link to AVID OPAtom documentation
+* A group with split sound (e.g. 25 Hz sound with 50p video) no longer drops every other picture when the sound file is listed first, and an odd start (`--start 1`) no longer stops bmxtranswrap with a `'frame' assertion failed` error: the group position no longer comes from the split sound member, and a read that starts inside a sound frame keeps its second half
  
 ## v1.7
 
