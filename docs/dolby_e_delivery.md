@@ -59,8 +59,9 @@ raw2bmx -t rdd9 -f RATE -o out.mxf \
 * RDD 9 writes every audio track as an AES3 frame-wrapped element (RDD 9 Table 3, Annex B.1); only the tracks after
   `--aes3-non-audio` are marked non-audio. Unmarked tracks keep bmx's RDD 9 channel status (`0x85`, Channel Status
   Mode `1` MINIMUM, as RDD 9 Annex C Table C.2 shows).
-* RDD 9 HD422 at 1920x1080 runs at 23.98p, 25p, 29.97p, 50i or 59.94i (RDD 9 Annex C Table C.1): `-f` is 24000/1001, 25 or
-  30000/1001.
+* RDD 9 HD422 at 1920x1080 runs at 23.98p, 25p, 29.97p, 50i or 59.94i (RDD 9 Annex C Table C.1). The `hd` profile
+  writes the 1080i picture type, which `raw2bmx` takes at 25 and 30000/1001 only, so `-f` is 25 or 30000/1001; 23.98p
+  needs the 1080p type, which the profile does not select.
 * The audio is trimmed to the video duration. The last Dolby E frame is dropped when the carrier is one frame
   longer than the video; a decoder then holds back the end of the preceding frame (the last 71 samples in a
   test at 25 fps).
