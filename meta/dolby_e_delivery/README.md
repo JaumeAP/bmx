@@ -45,8 +45,8 @@ Not checked: loudness (EBU R 128), the Dolby E metadata, the 2 s of black before
 the 10 s of black before textless material, the file name, the video bit rate, and what each PCM track holds. XAVC
 Long GOP 200 and ProRes, which RTVE also accepts for UHD, are not written.
 
-The RTVE track layouts and Dolby E metadata, and the 3Cat Dolby E metadata per genre, are in
-[profiles](profiles/README.md): copies of the profiles kept in the Dolby E repository.
+The MXF side of the RTVE HD and UHD masters (container, video, track count, marked tracks and the command line) is
+in [profiles](profiles/README.md). Their Dolby E side is kept in the Dolby E repository.
 
 ## ARD ZDF
 
