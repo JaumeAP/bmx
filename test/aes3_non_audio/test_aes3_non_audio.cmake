@@ -80,6 +80,16 @@ if(AES3_TEST STREQUAL "raw2bmx_op1a")
         expect_count(${prefix}_${bits}.mxf "${old_status}" 0 "channel status with byte 0 0x87")
     endforeach()
 
+    # Unlocked audio (--locked false, SMPTE ST 382 Table 5): byte 0 0xa3 (bit 5 set), byte 2 0x28 for 20 bits and the
+    # EBU Tech 3250 CRCC 0xad.
+    run_command(${RAW2BMX} --regtest -t op1a -f 25 -o ${prefix}_unlocked.mxf
+        -q 24 --locked false --aes3-non-audio 20 --pcm ${prefix}_audio
+    )
+    string(REPEAT "00" 20 zeros)
+    expect_count(${prefix}_unlocked.mxf "0000000100000018a30028${zeros}ad" 1 "unlocked 20-bit non-audio channel status")
+    status_pattern(20 locked_status)
+    expect_count(${prefix}_unlocked.mxf "${locked_status}" 0 "locked channel status in the unlocked file")
+
 elseif(AES3_TEST STREQUAL "raw2bmx_rdd9")
     # RDD 9: two PCM tracks keep the RDD 9 status, two marked tracks get the non-audio one.
     run_command(${CREATE_TEST_ESSENCE} -t 14 -d 24 ${prefix}_video)
@@ -132,6 +142,26 @@ elseif(AES3_TEST STREQUAL "bmxtranswrap")
     run_command(${BMXTRANSWRAP} --regtest -t op1a --aes3-non-audio 24 -o ${prefix}_all.mxf ${prefix}_input.mxf)
     status_pattern(24 status24)
     expect_count(${prefix}_all.mxf "${status24}" 2 "24-bit non-audio channel status on every track")
+
+    # A clip type that cannot carry the mark (WAVE) writes the track as PCM and says so.
+    # The warning goes to the log on standard output.
+    execute_process(COMMAND ${BMXTRANSWRAP} --regtest -t wave -o ${prefix}.wav ${prefix}_input.mxf
+        OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE ret)
+    set(err "${out}${err}")
+    if(NOT ret EQUAL 0 OR NOT err MATCHES "Input track is marked as AES3 non-audio data; the output clip type cannot carry")
+        message(FATAL_ERROR "rewrapping a marked track to WAVE did not warn that the mark is dropped (${ret}): ${err}")
+    endif()
+
+    # A group whose rates are not an integer multiple of each other (25 fps pictures, 30 Hz sound) is refused.
+    run_command(${CREATE_TEST_ESSENCE} -t 8 -d 24 ${prefix}_video)
+    run_command(${RAW2BMX} --regtest -t op1a -f 25 -o ${prefix}_video25.mxf --avci100_1080i ${prefix}_video)
+    run_command(${RAW2BMX} --regtest -t op1a -f 30 -o ${prefix}_sound30.mxf -q 24 --pcm ${prefix}_audio)
+    execute_process(COMMAND ${BMXTRANSWRAP} --regtest -t op1a --group -o ${prefix}_group.mxf
+            ${prefix}_video25.mxf ${prefix}_sound30.mxf
+        OUTPUT_QUIET ERROR_VARIABLE err RESULT_VARIABLE ret)
+    if(ret EQUAL 0 OR NOT err MATCHES "Incompatible group edit rate \\(25/1\\) and member edit rate \\(30/1\\)")
+        message(FATAL_ERROR "a 25 fps and 30 Hz group was not refused (${ret}): ${err}")
+    endif()
 
 elseif(AES3_TEST STREQUAL "group_split")
     # 50p pictures with 25 Hz sound: the group runs at 50 Hz and keeps the picture track and both sound tracks.
