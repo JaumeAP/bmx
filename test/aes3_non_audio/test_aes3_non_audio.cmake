@@ -117,6 +117,23 @@ elseif(AES3_TEST STREQUAL "raw2bmx_rdd9")
     expect_count(${prefix}.mxf "${fixed_mode}" 2 "FIXED channel status mode")
     expect_count(${prefix}.mxf "000000010000001885" 2 "RDD 9 PCM channel status")
     expect_count(${prefix}.mxf "000000010000000101" 2 "MINIMUM channel status mode of the RDD 9 PCM tracks")
+    # AES3 elements (SMPTE ST 382 element type 03h, frame-wrapped) for all four tracks, 24 frames each.
+    expect_count(${prefix}.mxf "060e2b34010201010d01030116[0-9a-f][0-9a-f]03[0-9a-f][0-9a-f]" 96 "AES3 sound elements")
+    expect_count(${prefix}.mxf "060e2b34010201010d01030116[0-9a-f][0-9a-f]0[124][0-9a-f][0-9a-f]" 0 "other sound elements")
+
+    # --locked false in RDD 9: raw2bmx warns (RDD 9 requires locked audio) and still writes the unlocked non-audio
+    # status (byte 0 0xa3, CRCC 0xad); the PCM track keeps the RDD 9 status 0x85.
+    execute_process(COMMAND ${RAW2BMX} --regtest -t rdd9 -f 25 -o ${prefix}_unlocked.mxf
+        --mpeg2lg_422p_hl_1080i ${prefix}_video
+        -q 24 --locked false --aes3-non-audio 20 --pcm ${prefix}_audio
+        -q 24 --locked false --pcm ${prefix}_audio
+        OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE ret)
+    if(NOT ret EQUAL 0 OR NOT "${out}${err}" MATCHES "RDD9 requires audio locked true")
+        message(FATAL_ERROR "RDD 9 --locked false (${ret}): ${out}${err}")
+    endif()
+    string(REPEAT "00" 20 zeros)
+    expect_count(${prefix}_unlocked.mxf "0000000100000018a30028${zeros}ad" 1 "RDD 9 unlocked 20-bit non-audio channel status")
+    expect_count(${prefix}_unlocked.mxf "000000010000001885" 1 "RDD 9 PCM channel status of the unlocked PCM track")
 
 elseif(AES3_TEST STREQUAL "raw2bmx_rdd9_ard_zdf_hdf")
     # ARD_ZDF_HDF01a v1.1: every audio track has Channel Status Mode 2 STANDARD with one entry; PCM 85 00 04 and CRCC
@@ -286,6 +303,41 @@ elseif(AES3_TEST STREQUAL "group_split")
         endif()
     endforeach()
 
+    # Other picture rates: 59.94p pictures with 29.97 Hz sound split into the 48 kHz sequence 801, 801, 800, 801, 801
+    # (19219 samples over 24 pictures), and 60p pictures with 15 Hz and 20 Hz sound (factors 4 and 3, 800 samples per
+    # picture). The picture is VC-3 1253, which raw2bmx writes at these rates.
+    run_command(${CREATE_TEST_ESSENCE} -t 40 -d 24 ${prefix}_vc3)
+    foreach(case "60000/1001;30000/1001;19219" "60;15;19200" "60;20;19200")
+        list(GET case 0 picture_rate)
+        list(GET case 1 sound_rate)
+        list(GET case 2 samples)
+        string(REPLACE "/" "_" name "${picture_rate}_${sound_rate}")
+        set(edit_rate ${picture_rate})
+        if(NOT edit_rate MATCHES "/")
+            set(edit_rate "${edit_rate}/1")
+        endif()
+        run_command(${RAW2BMX} --regtest -t op1a -f ${picture_rate} -o ${prefix}_${name}_video.mxf
+            --vc3_1080p_1253 ${prefix}_vc3)
+        run_command(${RAW2BMX} --regtest -t op1a -f ${sound_rate} -o ${prefix}_${name}_sound.mxf -q 24 --pcm ${prefix}_audio)
+        run_command(${BMXTRANSWRAP} --regtest -t op1a --group -o ${prefix}_${name}.mxf
+            ${prefix}_${name}_video.mxf ${prefix}_${name}_sound.mxf)
+        execute_process(COMMAND ${MXF2RAW} -i ${prefix}_${name}.mxf OUTPUT_VARIABLE info RESULT_VARIABLE ret)
+        if(NOT ret EQUAL 0 OR NOT info MATCHES "edit_rate *: ${edit_rate}\n" OR NOT info MATCHES "duration *: [^\n]*count='24'")
+            message(FATAL_ERROR "${picture_rate} group with ${sound_rate} sound (${ret}):\n${info}")
+        endif()
+        run_command(${MXF2RAW} --ess-out ${prefix}_${name}_out ${prefix}_${name}.mxf)
+        run_command(${MXF2RAW} --ess-out ${prefix}_${name}_in ${prefix}_${name}_sound.mxf)
+        file(READ ${prefix}_${name}_out_a0.raw out_bytes HEX)
+        file(READ ${prefix}_${name}_in_a0.raw in_bytes HEX)
+        string(LENGTH "${out_bytes}" out_length)
+        math(EXPR expected_length "${samples} * 3 * 2")
+        string(SUBSTRING "${in_bytes}" 0 ${out_length} in_prefix)
+        if(NOT out_length EQUAL expected_length OR NOT out_bytes STREQUAL in_prefix)
+            math(EXPR out_samples "${out_length} / 6")
+            message(FATAL_ERROR "${picture_rate} group with ${sound_rate} sound: ${out_samples} samples, ${samples} expected, or different samples")
+        endif()
+    endforeach()
+
 elseif(AES3_TEST STREQUAL "sound_coding")
     # --sound-coding writes Sound Essence Coding (local tag 3D06, 16 bytes) in OP-1A only: RDD 9 has no such property
     # (RDD 9 section 7), and bmxtranswrap does not copy it.
@@ -296,6 +348,13 @@ elseif(AES3_TEST STREQUAL "sound_coding")
         -q 24 --aes3-non-audio 20 --sound-coding urn:smpte:ul:060e2b34.04010101.04020202.03021c00 --pcm ${prefix}_audio
     )
     expect_count(${prefix}_op1a.mxf "${coding}" 1 "Sound Essence Coding in OP-1A")
+
+    # AS-02, Avid, D10 and WAVE refuse --sound-coding.
+    foreach(clip_type as02 avid d10 wave)
+        expect_refused("--sound-coding in ${clip_type}" "Sound essence coding is only supported for OP-1A clips"
+            ${RAW2BMX} --regtest -t ${clip_type} -f 25 -o ${prefix}_${clip_type}
+            -q 24 --sound-coding urn:smpte:ul:060e2b34.04010101.04020202.03021c00 --pcm ${prefix}_audio)
+    endforeach()
 
     run_command(${CREATE_TEST_ESSENCE} -t 14 -d 24 ${prefix}_video)
     run_command(${RAW2BMX} --regtest -t rdd9 -f 25 -o ${prefix}_rdd9.mxf
