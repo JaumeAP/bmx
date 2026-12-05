@@ -4,6 +4,8 @@
 
 ### Breaking changes
 
+* Options inherited from upstream write different files (details under Features): bmxtranswrap `--group` takes the picture rate when lower-rate members hold only frame-wrapped PCM sound; `--system-item` sets the field mark above 30 Hz and writes the Body UMID; OP-1A `--aes-3` writes Channel Status Mode `1` and Fixed Channel Status Data on PCM AES3 descriptors
+
 ### Features
 
 * Updated documentation for working with ADM (https://github.com/ebu/bmx/pull/33)
@@ -43,6 +45,9 @@
 * Removed broken link to AVID OPAtom documentation
 * A group with split sound (e.g. 25 Hz sound with 50p video) no longer drops every other picture when the sound file is listed first, and an odd start (`--start 1`) no longer stops bmxtranswrap with a `'frame' assertion failed` error: the group position no longer comes from the split sound member, and a read that starts inside a sound frame keeps its second half
 * raw2bmx refuses `--xavc-intra-cbg` before writing anything unless the clip type is `op1a` and the video is AVC; with MPEG-2 video or no video the option used to be ignored without a message
+* raw2bmx refuses `--xavc-intra-cbg` with `--body-part`: the CBG minimal partitions used to override it silently
+* bmxtranswrap does not carry an input's AES3 non-audio mark into an AS-11 file (a warning says so; `--aes3-non-audio` still sets it), and refuses an output sound track that merges inputs with different marks unless `--aes3-non-audio` is given; before, the first input's mark labelled every merged channel
+* `OP1AFile` refuses OP-Atom with an incompatible flavour before allocating anything, so the refusal no longer leaks the index table, the content package manager and the file
  
 ## v1.7
 

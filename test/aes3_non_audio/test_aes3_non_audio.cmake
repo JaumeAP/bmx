@@ -175,6 +175,31 @@ elseif(AES3_TEST STREQUAL "bmxtranswrap")
         message(FATAL_ERROR "a 25 fps and 30 Hz group was not refused (${ret}): ${err}")
     endif()
 
+    # An AS-11 file does not take an input's mark: a warning says so, and the option still sets it.
+    execute_process(COMMAND ${BMXTRANSWRAP} --regtest -t as11op1a -o ${prefix}_as11.mxf ${prefix}_input.mxf
+        OUTPUT_VARIABLE out ERROR_VARIABLE err RESULT_VARIABLE ret)
+    if(NOT ret EQUAL 0 OR NOT "${out}${err}" MATCHES "the mark is not carried into an AS-11 file")
+        message(FATAL_ERROR "the AS-11 output did not warn about the dropped mark (${ret}): ${out}${err}")
+    endif()
+    expect_count(${prefix}_as11.mxf "${status16}" 0 "16-bit non-audio channel status in AS-11")
+    run_command(${BMXTRANSWRAP} --regtest -t as11op1a --aes3-non-audio 16 -o ${prefix}_as11_opt.mxf
+        ${prefix}_input.mxf)
+    expect_count(${prefix}_as11_opt.mxf "${status16}" 2 "16-bit non-audio channel status set in AS-11")
+
+    # An output track merging a PCM and a marked input is refused unless the option sets the mark.
+    execute_process(COMMAND ${BMXTRANSWRAP} --regtest -t op1a --track-map "0,1" -o ${prefix}_merged.mxf
+            ${prefix}_input.mxf
+        OUTPUT_QUIET ERROR_VARIABLE err RESULT_VARIABLE ret)
+    if(ret EQUAL 0 OR NOT err MATCHES "merges input tracks with different AES3 non-audio marks")
+        message(FATAL_ERROR "merging a PCM and a marked input was not refused (${ret}): ${err}")
+    endif()
+    run_command(${BMXTRANSWRAP} --regtest -t op1a --track-map "0,1" --aes3-non-audio 16 -o ${prefix}_merged_opt.mxf
+        ${prefix}_input.mxf)
+    # The merged track has two channels: an array of two channel status entries
+    string(REPEAT "00" 20 zeros)
+    expect_count(${prefix}_merged_opt.mxf "0000000200000018830008${zeros}30830008${zeros}30" 1
+        "16-bit non-audio channel status on both channels of the merged track")
+
 elseif(AES3_TEST STREQUAL "group_split")
     # 50p pictures with 25 Hz sound: the group runs at 50 Hz and keeps the picture track and both sound tracks.
     run_command(${CREATE_TEST_ESSENCE} -t 8 -d 24 ${prefix}_video)
@@ -391,6 +416,13 @@ elseif(AES3_TEST STREQUAL "raw2bmx_op1a_xavc_cbg")
         OUTPUT_QUIET ERROR_VARIABLE err RESULT_VARIABLE ret)
     if(ret EQUAL 0 OR NOT err MATCHES "exceeds the CBG coded frame size")
         message(FATAL_ERROR "a frame larger than the CBG size was not refused (${ret}): ${err}")
+    endif()
+    # --body-part would be overridden by the CBG minimal partitions: refused
+    execute_process(COMMAND ${RAW2BMX} --regtest -t op1a --body-part --xavc-intra-cbg 600000 -f 25
+            -o ${prefix}_body.mxf --avc_high_422_intra ${prefix}_video
+        OUTPUT_QUIET ERROR_VARIABLE err RESULT_VARIABLE ret)
+    if(ret EQUAL 0 OR NOT err MATCHES "cannot be combined with --body-part")
+        message(FATAL_ERROR "--xavc-intra-cbg with --body-part was not refused (${ret}): ${err}")
     endif()
 
 elseif(AES3_TEST STREQUAL "refusals")
