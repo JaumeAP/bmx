@@ -370,10 +370,14 @@ for item in $(echo "${tracks}" | tr ',' ' '); do
         *-*) first=${item%-*}; last=${item#*-} ;;
         *) first=${item}; last=${item} ;;
     esac
-    case "${first}${last}" in
-        '' | *[!0-9]*) fail "-m takes track numbers and ranges such as 3,4 or 3-8" ;;
-        *) ;;
-    esac
+    # Each end is plain decimal digits without a leading zero: "05" would pass the range test but never match the
+    # marked list below, and the shell would read it as octal in arithmetic.
+    for number in "${first}" "${last}"; do
+        case ${number} in
+            '' | *[!0-9]* | 0*) fail "-m takes track numbers and ranges such as 3,4 or 3-8" ;;
+            *) ;;
+        esac
+    done
     [ "${first}" -ge 1 ] && [ "${first}" -le "${last}" ] && [ "${last}" -le "${channels}" ] ||
         fail "tracks ${item} are not in a ${channels}-channel file"
     track=${first}
