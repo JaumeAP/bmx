@@ -17,7 +17,7 @@ rate and the colour flags. The script does not see the picture content, the loud
 | `hd` | `rdd9`: XDCAM HD422, MPEG-2 422P@HL 1080i, OP1a | 2, 4 or 8 tracks (RDD 9); 48 kHz | with `-R` only: BT.709 |
 | `op1a-hd` | `op1a`: XDCAM HD422, MPEG-2 422P@HL 1080i, OP1a (not RDD 9) | any number of tracks; 48 kHz, 24 bits | with `-R` only: BT.709 |
 | `uhd` | `op1a` with AVC High 4:2:2 Intra (XAVC Intra, RDD 32 structure) | any number of tracks; 48 kHz | with `-R` only: BT.2020, HLG |
-| `xavc-hd` | `op1a` with AVC High 4:2:2 Intra 1920x1080 (XAVC HD Intra class 100); `-g` required | exactly 10 tracks; 48 kHz, 24 bits; 25 or 50 fps | always: BT.709 |
+| `xavc-hd` | `op1a` with AVC High 4:2:2 Intra 1920x1080 (XAVC HD Intra class 100); CBG 559104 bytes, `-g` overrides | exactly 10 tracks; 48 kHz, 24 bits; 25 or 50 fps | always: BT.709 |
 | `ard-hdf` | `rdd9 --ard-zdf-hdf`: XDCAM HD422, MPEG-2 422P@HL 1080i/25 (ARD_ZDF_HDF01a/b) | 8 or 16 tracks; 48 kHz, 24 bits; Dolby E tracks get the profile's channel status and label | always: BT.709 |
 | `ard-xdf` | `op1a --ard-zdf-xdf`: AVC High 4:2:2 (XAVC Long GOP) 1080p50 (ARD_ZDF_XDF01) | 16 PCM tracks; 48 kHz, 24 bits | none |
 | `as11-dpp` | `as11op1a`: AVC-Intra Class 100 1080i/25 (AMWA AS-11 UK DPP HD) | exactly 4 or 16 PCM tracks; 48 kHz, 24 bits | none |
@@ -38,7 +38,7 @@ validates the two-file layout; what is known about ED2 is kept in the Dolby E re
 |---|---|---|---|
 | CBC Program Delivery, version 8 (January 2026), section 8.4 | `hd` with `-R` | OP1a; XDCAM HD422 (RDD 9); 2, 4 or 8 tracks (RDD 9 limit; CBC asks for stereo, track 1 left and track 2 right, and the script does not enforce exactly 2); 48 kHz; 24-bit WAVE; BT.709 colour; frame rate 25 or 30000/1001 | Pass `-R`: without it the 24-bit check and the BT.709 flags are not applied. The specification accepts 23.976p, 25i, 25p, 29.97p and 29.97i; the script accepts 25 and 30000/1001 only, because the profile writes the 1080i picture type, which has no 23.976 entry. The CBC file rate and bit rate (50 Mbps preferred) are not checked |
 | BSkyB Communications specification, version 1.0 | `op1a-hd` | OP1a; 48 kHz; 24-bit WAVE; any track count (12 in the tape layout, with Dolby E on tracks 3-10 marked with `-m 3-10 -b 20 -e 25`) | The Dolby E carrier itself (dialnorm -23 dB, metadata settings of Appendix 4); loudness to EBU R 128 within 2 dB; the SMPTE 436 track carrying the VANC SMPTE 2020 metadata, which `raw2bmx --anc` can write from raw ST 436 data but the script does not pass; the colour metadata is not stated in the converted text |
-| TV 2 Denmark technical specifications for delivery, 2024, section 5.2 (1080p50) | `xavc-hd` | OP1a; XAVC HD Intra class 100 (AVC High 4:2:2 Intra) at 1920x1080; BT.709 colour; 48 kHz; 24-bit WAVE; exactly 10 tracks; 25 or 50 fps; `-g` required | A 2-track delivery: the specification rejects a delivery that is not 2 or 10 tracks, and the script requires 10. The coded frame size for the CBG operating point. It is not in this repository or in the converted specification, so `-g` must be taken from the XAVC specification and must not be guessed. Also not verified: the package-level timecode tracks the specification requires |
+| TV 2 Denmark technical specifications for delivery, 2024, section 5.2 (1080p50) | `xavc-hd` | OP1a; XAVC HD Intra class 100 (AVC High 4:2:2 Intra) at 1920x1080; BT.709 colour; 48 kHz; 24-bit WAVE; exactly 10 tracks; 25 or 50 fps; CBG 559104 bytes (RDD 32:2017 Table C.2, 1920x1080 Class 100 at 25 and 50 fps; `-g` overrides) | A 2-track delivery: the specification rejects a delivery that is not 2 or 10 tracks, and the script requires 10. Not verified: the package-level timecode tracks the specification requires |
 | ARD_ZDF_HDF01a v1.1 (IRT, June 2015) and HDF01b | `ard-hdf` | RDD 9 with `--ard-zdf-hdf`; 25 fps; 8 or 16 tracks; 48 kHz; 24-bit WAVE; BT.709; Channel Status Mode 2 with `85 00 04 ... 60` (PCM) and `83 00 04 ... 39` (Dolby E); the Dolby E label on marked tracks | The track allocation of the ARD/ZDF/ORF production guideline (2.4.2); the video bit rate (50 Mbit/s) and GOP rules; HDF01b needs prior agreement with the broadcaster |
 | ARD_ZDF_XDF01 (IRT) | `ard-xdf` | OP1a with `--ard-zdf-xdf`; 50 fps; 16 PCM tracks; 48 kHz; 24-bit WAVE | Not read: the XDF01 document was not available. Only the profile list (XAVC Long GOP 50 Mbit/s 1080p50, 16 PCM tracks) was used. A public vendor preset for XDF01a has 8 mono tracks, so the 16-track rule is unconfirmed and may be wrong |
 | AMWA AS-11 UK DPP HD (asked by Channel 4, ITV, Channel 5 and STV; Channel 4 programme delivery version 5.2) | `as11-dpp` | `as11op1a`; AVC-Intra Class 100 1080i/25; 48 kHz; 24-bit WAVE; exactly 4 or 16 tracks; AS-11 Core, UK DPP and segmentation files required; ShimName `UK DPP HD`; no Dolby E tracks | The metadata content and the audio layout against `AudioTrackLayout`; Dolby E metadata in VANC (ST 436), which the script does not pass; the Channel 4 document itself was not read |
@@ -55,8 +55,8 @@ test generator `create_test_essence`. The test input is not broadcaster material
 3. `hd`, 8 tracks with tracks 3-8 marked: written, marked tracks show `aes3_non_audio: 20`.
 4. `op1a-hd`, 12 tracks with tracks 3-10 marked and `-R`: written, 13 tracks.
 5. `op1a-hd` and `xavc-hd` with a 16-bit WAVE: refused.
-6. `xavc-hd` without `-g`: refused. With `-g 1`: refused by `raw2bmx` (frame larger than the coded size).
-   With `-g 4000000`: written.
+6. `xavc-hd` with `-g 1`: refused by `raw2bmx` (frame larger than the coded size). With `-g 4000000`: written.
+   Without `-g` the script uses 559104 (RDD 32 Table C.2); see item 1 of "What is missing" for what was run.
 7. `xavc-hd` with 2 tracks, with 30000/1001 fps, or with a 44.1 kHz WAVE: refused. `hd` and `uhd` with 44.1 kHz:
    refused.
 8. `hd` with and without `-R`: `mxf2raw --info` shows the same fields. `mxf2raw` does not print the colour fields, so the
@@ -65,7 +65,10 @@ test generator `create_test_essence`. The test input is not broadcaster material
 
 ## What is missing
 
-1. The XAVC HD Intra class 100 CBG frame size (TV 2 Denmark). Without it `xavc-hd` cannot produce a conforming file.
+1. A written-file test of `xavc-hd` with the default 559104 size (TV 2 Denmark). The size comes from RDD 32:2017 Table C.2
+   (PDF page 24); the test checks the `raw2bmx` command line only. The bmx test generator's AVC Intra frame is 568832
+   bytes, and `raw2bmx` correctly refuses it (`AVC frame size 568832 exceeds the CBG coded frame size 559104`), so a
+   written file needs a real XAVC HD Class 100 frame.
 2. Dolby E metadata and loudness (BSkyB). These belong to the Dolby E encoder and the programme, not to the script.
 3. The SMPTE 436 ancillary track (BSkyB). `raw2bmx --anc` needs raw ST 436 data; the script does not take it.
 4. The package timecode tracks (CBC, TV 2 Denmark). The start timecode is set with `-t`; the timecode tracks were not
