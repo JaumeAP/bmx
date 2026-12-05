@@ -509,6 +509,22 @@ elseif(AES3_TEST STREQUAL "raw2bmx_op1a_rdd32")
             NOT source_pack STREQUAL zero_source_pack OR NOT basic_umid)
         message(FATAL_ERROR "Body UMID ${body_umid}: not the material package UMID as an extended UMID")
     endif()
+    # --regtest numbers the material package 00..01 and the file source package 00..02: the Body UMID must be the
+    # material one, as mxf2raw prints the package UIDs (the material package is listed first).
+    string(REPEAT "00" 18 zeros18)
+    if(NOT umid_number STREQUAL "${zeros18}01")
+        message(FATAL_ERROR "Body UMID number ${umid_number} is not the regtest material package number 00..01")
+    endif()
+    execute_process(COMMAND ${MXF2RAW} -i ${prefix}.mxf OUTPUT_VARIABLE info RESULT_VARIABLE ret)
+    string(FIND "${info}" "MaterialPackage #0:" material_at)
+    set(material_block "")
+    if(NOT material_at EQUAL -1)
+        string(SUBSTRING "${info}" ${material_at} 200 material_block)
+    endif()
+    if(NOT ret EQUAL 0 OR material_at EQUAL -1 OR NOT material_block MATCHES
+            "package_uid +: urn:smpte:umid:00000000\\.00000000\\.00000000\\.00000000\\.00000000\\.00000000\\.00000000\\.00000001")
+        message(FATAL_ERROR "the material package of ${prefix}.mxf is not 00..01 (${ret}): ${material_block}")
+    endif()
 
 elseif(AES3_TEST STREQUAL "raw2bmx_op1a_xavc_cbg")
     # XAVC Intra CBG (SMPTE RDD 32 7.3.1.1, 7.4.2): each AVC frame padded with a filler data NAL unit to the coded
@@ -935,6 +951,13 @@ elseif(AES3_TEST STREQUAL "delivery_as11")
         message(FATAL_ERROR "as11-dpp output (${ret}, ${sound_count} sound tracks): ${info}${info_err}")
     endif()
 
+    # The segmentation file ("1/1", start 00:00:00:02, 20 frames) is read back as one segment of part 1 of 1 at that start
+    # and duration.
+    execute_process(COMMAND ${MXF2RAW} --info --as11 ${prefix}.mxf OUTPUT_VARIABLE info RESULT_VARIABLE ret)
+    if(NOT ret EQUAL 0 OR NOT info MATCHES "Segmentation: \\(1\\)\n *Segment #0:\n *part_number *: 1\n *part_total *: 1\n *som *: 00:00:00:02\n *duration *: 00:00:00:20 \\(count='20'\\)")
+        message(FATAL_ERROR "as11-dpp segmentation not read back as 1/1 at 00:00:00:02 for 20 frames (${ret}): ${info}")
+    endif()
+
     # The 16-track layout of DPP011.
     file(REMOVE ${prefix}_16.mxf)
     run_command(sh ${script} as11-dpp -r ${RAW2BMX} -o ${prefix}_16.mxf -v ${prefix}_video -a ${prefix}_16.wav -f 25
@@ -1289,6 +1312,18 @@ elseif(AES3_TEST STREQUAL "delivery_hd")
     expect_colour(${prefix}_hd2.mxf 1 1 1 "hd -R BT.709 colour")
     expect_timecode(${prefix}_hd2.mxf "00:00:00:00")
     expect_read_ok(${prefix}_hd2.mxf)
+    # CBC: 24-bit linear PCM at 48 kHz, one channel per track (block align 3 bytes, channel count 1 on both tracks).
+    execute_process(COMMAND ${MXF2RAW} -i ${prefix}_hd2.mxf OUTPUT_VARIABLE info RESULT_VARIABLE ret)
+    string(REGEX MATCHALL "sampling_rate *: 48000/1" rates "${info}")
+    string(REGEX MATCHALL "block_align *: 3\n" aligns "${info}")
+    string(REGEX MATCHALL "channel_count *: 1\n" channels "${info}")
+    list(LENGTH rates num_rates)
+    list(LENGTH aligns num_aligns)
+    list(LENGTH channels num_channels)
+    if(NOT ret EQUAL 0 OR NOT num_rates EQUAL 2 OR NOT num_aligns EQUAL 2 OR NOT num_channels EQUAL 2)
+        message(FATAL_ERROR "hd -R sound format (${ret}): ${num_rates} at 48 kHz, ${num_aligns} at 3 bytes, "
+                            "${num_channels} mono, 2 each expected")
+    endif()
 
     run_command(sh ${script} hd -r ${RAW2BMX} -o ${prefix}_hd8.mxf -v ${prefix}_video -a ${prefix}_8.wav -f 25 -m 3-8 -b 20 -e 25)
     expect_tracks(${prefix}_hd8.mxf 8)
