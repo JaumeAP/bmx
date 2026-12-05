@@ -981,19 +981,57 @@ elseif(AES3_TEST STREQUAL "delivery_hd")
         endif()
     endfunction()
 
-    file(REMOVE ${prefix}_hd2.mxf ${prefix}_hd8.mxf ${prefix}_op1a_hd12.mxf)
+    # Colour labels of the picture descriptor (SMPTE ST 377-1): primaries, transfer characteristic and coding equations,
+    # with the registry version byte left open. -R writes all three as BT.709 (RTVE 1.2). Without -R the script writes
+    # none; raw2bmx still maps the transfer and coding equations from the MPEG-2 sequence display extension of the
+    # stream, and writes no primaries.
+    function(expect_colour file primaries transfer coding what)
+        file(READ "${file}" content HEX)
+        foreach(label primaries transfer coding)
+            string(REGEX MATCHALL "${bt709_${label}}" matches "${content}")
+            list(LENGTH matches count)
+            if(NOT count EQUAL ${${label}})
+                message(FATAL_ERROR "${file}: ${what}: ${count} BT.709 ${label} labels, ${${label}} expected")
+            endif()
+        endforeach()
+    endfunction()
+
+    # The start timecode of the material package, as mxf2raw prints it.
+    function(expect_timecode file timecode)
+        execute_process(COMMAND ${MXF2RAW} --info ${file} OUTPUT_VARIABLE info RESULT_VARIABLE ret)
+        if(NOT ret EQUAL 0 OR NOT info MATCHES "material *: ${timecode}\n")
+            message(FATAL_ERROR "${file}: start timecode ${timecode} not found: ${info}")
+        endif()
+    endfunction()
+
+    set(bt709_primaries "060e2b34040101[0-9a-f][0-9a-f]0401010103030000")
+    set(bt709_transfer "060e2b34040101[0-9a-f][0-9a-f]0401010101020000")
+    set(bt709_coding "060e2b34040101[0-9a-f][0-9a-f]0401010102020000")
+
+    file(REMOVE ${prefix}_hd2.mxf ${prefix}_hd8.mxf ${prefix}_op1a_hd12.mxf ${prefix}_hd8_tc.mxf)
     run_command(sh ${script} hd -r ${RAW2BMX} -o ${prefix}_hd2.mxf -v ${prefix}_video -a ${prefix}_2.wav -f 25 -R)
     expect_tracks(${prefix}_hd2.mxf 2)
     expect_count(${prefix}_hd2.mxf "${status20}" 0 "hd with no marked track")
+    expect_colour(${prefix}_hd2.mxf 1 1 1 "hd -R BT.709 colour")
+    expect_timecode(${prefix}_hd2.mxf "00:00:00:00")
 
     run_command(sh ${script} hd -r ${RAW2BMX} -o ${prefix}_hd8.mxf -v ${prefix}_video -a ${prefix}_8.wav -f 25 -m 3-8 -b 20 -e 25)
     expect_tracks(${prefix}_hd8.mxf 8)
     expect_count(${prefix}_hd8.mxf "${status20}" 6 "hd Dolby E channel status on tracks 3-8")
+    expect_colour(${prefix}_hd8.mxf 0 1 1 "hd without -R")
+    expect_timecode(${prefix}_hd8.mxf "00:00:00:00")
+
+    # A start timecode other than zero is written when the profile allows it (not with -R, which takes 00:00:00:00).
+    run_command(sh ${script} hd -r ${RAW2BMX} -o ${prefix}_hd8_tc.mxf -v ${prefix}_video -a ${prefix}_8.wav -f 25 -m 3-8 -b 20 -e 25
+        -t 10:00:00:00)
+    expect_timecode(${prefix}_hd8_tc.mxf "10:00:00:00")
 
     run_command(sh ${script} op1a-hd -r ${RAW2BMX} -o ${prefix}_op1a_hd12.mxf -v ${prefix}_video -a ${prefix}_12.wav -f 25 -R
         -m 3-10 -b 20 -e 25)
     expect_tracks(${prefix}_op1a_hd12.mxf 12)
     expect_count(${prefix}_op1a_hd12.mxf "${status20}" 8 "op1a-hd Dolby E channel status on tracks 3-10")
+    expect_colour(${prefix}_op1a_hd12.mxf 1 1 1 "op1a-hd -R BT.709 colour")
+    expect_timecode(${prefix}_op1a_hd12.mxf "00:00:00:00")
 
 elseif(AES3_TEST STREQUAL "op1a_container_labels")
     # The operational pattern label of an OP-1A file (SMPTE ST 378): byte 15 is 01 for a file with one track (uni-track)
