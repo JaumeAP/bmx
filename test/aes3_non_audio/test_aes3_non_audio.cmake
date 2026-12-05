@@ -975,6 +975,16 @@ elseif(AES3_TEST STREQUAL "op1a_container_labels")
     run_command(${RAW2BMX} --regtest -t op1a --st379-2 -f 25 -o ${prefix}_3.mxf -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio)
     expect_count(${prefix}_3.mxf "${constraints_key}" 1 "Container Constraints Sub-Descriptors with --st379-2")
 
+    # A sound item holds at most 127 essence elements (SMPTE ST 379-1 5.1.3): 127 sound tracks are written, a 128th is
+    # refused (the track counter is eight bits and used to wrap).
+    set(sound127)
+    foreach(i RANGE 1 127)
+        list(APPEND sound127 -q 24 --pcm ${prefix}_audio)
+    endforeach()
+    run_command(${RAW2BMX} --regtest -t op1a -f 25 -o ${prefix}_127.mxf ${sound127})
+    expect_refused("raw2bmx with 128 sound tracks" "At most 127 tracks of one kind"
+        ${RAW2BMX} --regtest -t op1a -f 25 -o ${prefix}_128.mxf ${sound127} -q 24 --pcm ${prefix}_audio)
+
 elseif(AES3_TEST STREQUAL "raw2bmx_opatom_timecode")
     # The timecode tracks of an OP-Atom file run at the timecode frame rate, not at the sound sample rate the clip
     # wrapped sound track has: the track edit rate is the frame rate, the timecode component's duration is the sound
