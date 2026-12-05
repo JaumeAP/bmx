@@ -116,6 +116,7 @@ elseif(AES3_TEST STREQUAL "raw2bmx_rdd9")
     expect_count(${prefix}.mxf "${status}" 2 "20-bit non-audio channel status")
     expect_count(${prefix}.mxf "${fixed_mode}" 2 "FIXED channel status mode")
     expect_count(${prefix}.mxf "000000010000001885" 2 "RDD 9 PCM channel status")
+    expect_count(${prefix}.mxf "000000010000000101" 2 "MINIMUM channel status mode of the RDD 9 PCM tracks")
 
 elseif(AES3_TEST STREQUAL "raw2bmx_rdd9_ard_zdf_hdf")
     # ARD_ZDF_HDF01a v1.1: every audio track has Channel Status Mode 2 STANDARD with one entry; PCM 85 00 04 and CRCC
@@ -690,6 +691,10 @@ elseif(AES3_TEST STREQUAL "delivery_ard")
     expect_count(${prefix}_hdf01a.mxf "0000000100000018830004${zeros}39" 2 "ARD ZDF Dolby E channel status")
     expect_count(${prefix}_hdf01a.mxf "0000000100000018850004${zeros}60" 6 "ARD ZDF PCM channel status")
     expect_count(${prefix}_hdf01a.mxf "0010${label}" 2 "Dolby E Sound Essence Coding")
+    # BT.709 primaries, transfer characteristic and coding equations, once each in the picture descriptor.
+    expect_count(${prefix}_hdf01a.mxf "060e2b34040101[0-9a-f][0-9a-f]0401010103030000" 1 "BT.709 colour primaries")
+    expect_count(${prefix}_hdf01a.mxf "060e2b34040101[0-9a-f][0-9a-f]0401010101020000" 1 "BT.709 transfer characteristic")
+    expect_count(${prefix}_hdf01a.mxf "060e2b34040101[0-9a-f][0-9a-f]0401010102020000" 1 "BT.709 coding equations")
     run_command(sh ${script} ard-hdf -r ${RAW2BMX} -o ${prefix}_hdf01b.mxf -v ${prefix}_video -a ${prefix}_16.wav -f 25)
     expect_count(${prefix}_hdf01b.mxf "0000000100000018850004${zeros}60" 16 "ARD ZDF PCM channel status, 16 tracks")
 
@@ -726,6 +731,11 @@ elseif(AES3_TEST STREQUAL "delivery_as11")
     run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}_4.wav
         -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio)
     run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}_2.wav -q 24 --pcm ${prefix}_audio -q 24 --pcm ${prefix}_audio)
+    set(pcm16)
+    foreach(channel RANGE 1 16)
+        list(APPEND pcm16 -q 24 --pcm ${prefix}_audio)
+    endforeach()
+    run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}_16.wav ${pcm16})
     run_command(${RAW2BMX} --regtest -t wave -f 25 -o ${prefix}_4_16bit.wav
         -q 16 --pcm ${prefix}_audio -q 16 --pcm ${prefix}_audio -q 16 --pcm ${prefix}_audio -q 16 --pcm ${prefix}_audio)
     file(WRITE ${prefix}_other_shim.txt "ShimName: UK DPP SD\n")
@@ -744,6 +754,18 @@ elseif(AES3_TEST STREQUAL "delivery_as11")
        OR NOT info MATCHES "essence_type *: AVCI_100_1080i" OR NOT info MATCHES "production_number *: LDXA123B/71"
        OR NOT sound_count EQUAL 4)
         message(FATAL_ERROR "as11-dpp output (${ret}, ${sound_count} sound tracks): ${info}${info_err}")
+    endif()
+
+    # The 16-track layout of DPP011.
+    file(REMOVE ${prefix}_16.mxf)
+    run_command(sh ${script} as11-dpp -r ${RAW2BMX} -o ${prefix}_16.mxf -v ${prefix}_video -a ${prefix}_16.wav -f 25
+        ${metadata})
+    execute_process(COMMAND ${MXF2RAW} --info --as11 ${prefix}_16.mxf
+        OUTPUT_VARIABLE info ERROR_VARIABLE info_err RESULT_VARIABLE ret)
+    string(REGEX MATCHALL "essence_type *: WAVE_PCM" sounds "${info}")
+    list(LENGTH sounds sound_count)
+    if(NOT ret EQUAL 0 OR NOT info MATCHES "shim_name *: UK DPP HD" OR NOT sound_count EQUAL 16)
+        message(FATAL_ERROR "as11-dpp 16-track output (${ret}, ${sound_count} sound tracks): ${info}${info_err}")
     endif()
 
     foreach(case
@@ -1100,6 +1122,19 @@ elseif(AES3_TEST STREQUAL "delivery_hd")
     run_command(sh ${script} hd -r ${RAW2BMX} -o ${prefix}_hd8_tc.mxf -v ${prefix}_video -a ${prefix}_8.wav -f 25 -m 3-8 -b 20 -e 25
         -t 10:00:00:00)
     expect_timecode(${prefix}_hd8_tc.mxf "10:00:00:00")
+
+    # hd at 30000/1001 (29.97p/59.94i, RDD 9 Annex C) with Dolby E at the same rate.
+    file(REMOVE ${prefix}_hd8_2997.mxf)
+    run_command(sh ${script} hd -r ${RAW2BMX} -o ${prefix}_hd8_2997.mxf -v ${prefix}_video -a ${prefix}_8.wav -f 30000/1001
+        -m 3-8 -b 20 -e 30000/1001)
+    expect_tracks(${prefix}_hd8_2997.mxf 8)
+    expect_count(${prefix}_hd8_2997.mxf "${status20}" 6 "hd at 30000/1001: Dolby E channel status on tracks 3-8")
+    execute_process(COMMAND ${MXF2RAW} --info ${prefix}_hd8_2997.mxf OUTPUT_VARIABLE info)
+    string(REGEX MATCHALL "edit_rate *: [0-9/]+" rates "${info}")
+    list(REMOVE_DUPLICATES rates)
+    if(NOT rates MATCHES "^edit_rate *: 30000/1001$")
+        message(FATAL_ERROR "hd at 30000/1001: edit rates ${rates}")
+    endif()
 
     run_command(sh ${script} op1a-hd -r ${RAW2BMX} -o ${prefix}_op1a_hd12.mxf -v ${prefix}_video -a ${prefix}_12.wav -f 25 -R
         -m 3-10 -b 20 -e 25)
