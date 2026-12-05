@@ -440,7 +440,8 @@ while [ "${channel}" -lt "${channels}" ]; do
 done
 
 # Colour metadata. BT.709 for xavc-hd (TV 2 Denmark 5.2) and, with -R, for hd and op1a-hd (RTVE 1.2). With -R, uhd
-# takes BT.2020 primaries and HLG transfer (RTVE 2.1). Without -R, uhd and the HD profiles write no colour metadata.
+# takes BT.2020 primaries and HLG transfer (RTVE 2.1). Without -R, uhd and the HD profiles pass no colour options; raw2bmx
+# may still map some from the stream (an MPEG-2 hd file gets BT.709 transfer and coding equations, no primaries).
 videoColour=
 case ${profile} in
     uhd | rtve-uhd) [ "${rtve}" -eq 0 ] || videoColour="--color-prim bt2020 --coding-eq bt2020 --transfer-ch hlg" ;;
